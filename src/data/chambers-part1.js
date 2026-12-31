@@ -404,8 +404,8 @@ export const CHAMBERS_PART_1 = [
       hi: "वह छिपा हुआ ९५% हिस्सा जो श्वास, आदतों, अंतर्ज्ञान और स्वप्न-जगत को चलाता है।"
     },
     objectTitle: {
-      en: "3D Subconscious Iceberg & Habit Loops",
-      hi: "३D अवचेतन हिमशैल और संस्कार वलय"
+      en: "3D Cortical-to-Subcortex Depth Section",
+      hi: "३D सचेत-अवचेतन मस्तिष्क अनुभाग"
     },
     labControls: [
       { type: "button", action: "toggle-dive", label: { en: "🌊 Dive Underwater (Inspect 95%)", hi: "🌊 जल के नीचे झाँकें (९५% अवचेतन)" } }

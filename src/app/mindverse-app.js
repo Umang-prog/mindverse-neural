@@ -64,13 +64,15 @@ export function initMindVerseApp() {
   const chamber3dCard = document.getElementById("chamber-3d-card");
   const guideDialog = document.getElementById("guide-dialog");
 
-  // Create Floating HTML Neural Pins once
+  // Create Floating Optical Reticle Pins (01..09) — clean, unobstructed 3D brain view
   const pinButtons = new Map();
   for (const ch of CHAMBERS) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "brain-pin-btn";
-    btn.innerHTML = `<span class="brain-pin-dot" style="background:${ch.themeColor};box-shadow:0 0 8px ${ch.themeColor};"></span><span>${escapeHtml(ch.shortPin.en)}</span>`;
+    btn.setAttribute("aria-label", `${ch.shortPin.en} (${ch.regionName.en})`);
+    const numStr = String(ch.order).padStart(2, "0");
+    btn.innerHTML = `<span class="brain-pin-dot" style="background:${ch.themeColor};box-shadow:0 0 6px ${ch.themeColor};"></span><span>${numStr}</span>`;
     btn.addEventListener("click", () => diveIntoChamber(ch.id, true));
     pinsLayer.appendChild(btn);
     pinButtons.set(ch.id, btn);
@@ -84,7 +86,6 @@ export function initMindVerseApp() {
       const h = brainCanvas.clientHeight || 680;
       const placed = [];
 
-      // Sort front-most pins first so important front pins keep exact position
       const sorted = [...items].sort((a, b) => b.frontness - a.frontness);
 
       for (const item of sorted) {
@@ -95,22 +96,22 @@ export function initMindVerseApp() {
           el.style.pointerEvents = "none";
           continue;
         }
-        // Clamp within safe HUD bounds (avoiding top clarity bar, edges, and bottom dock)
-        let px = Math.max(72, Math.min(w - 72, item.x));
-        let py = Math.max(100, Math.min(h - 110, item.y));
+        let px = Math.max(36, Math.min(w - 36, item.x));
+        let py = Math.max(98, Math.min(h - 114, item.y));
 
-        // Gentle vertical de-overlap against already placed pins
         for (const prev of placed) {
-          if (Math.abs(px - prev.x) < 88 && Math.abs(py - prev.y) < 30) {
-            py = py >= prev.y ? prev.y + 30 : prev.y - 30;
-            py = Math.max(96, Math.min(h - 106, py));
+          const dx = px - prev.x;
+          const dy = py - prev.y;
+          if (Math.hypot(dx, dy) < 34) {
+            py = dy >= 0 ? prev.y + 34 : prev.y - 34;
+            py = Math.max(98, Math.min(h - 114, py));
           }
         }
         placed.push({ x: px, y: py });
 
-        el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) scale(${item.frontness > 0.65 ? 1 : 0.88})`;
+        el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) scale(${item.frontness > 0.65 ? 1 : 0.85})`;
         el.style.opacity = String(item.frontness);
-        el.style.pointerEvents = item.frontness > 0.35 ? "auto" : "none";
+        el.style.pointerEvents = item.frontness > 0.3 ? "auto" : "none";
         el.style.zIndex = item.frontness > 0.7 ? "5" : "2";
       }
     }
@@ -147,16 +148,14 @@ export function initMindVerseApp() {
     document.getElementById("mv-brand-sub").textContent =
       state.lang === "hi" ? UI_COPY.brandSub.hi : UI_COPY.brandSub.en;
 
-    // Update pin labels by language
     for (const ch of CHAMBERS) {
       const btn = pinButtons.get(ch.id);
       if (btn) {
         const label = state.lang === "hi" ? ch.shortPin.hi : ch.shortPin.en;
-        btn.querySelector("span:last-child").textContent = label;
+        btn.setAttribute("title", `${ch.order}. ${label}`);
       }
     }
 
-    // Update global depth selector
     document.querySelectorAll("[data-global-depth]").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.globalDepth === state.depth);
     });
@@ -165,10 +164,9 @@ export function initMindVerseApp() {
     document.getElementById("brain-dock-hint").textContent =
       `${t(tier.title)} — ${t(tier.assumes)}`;
 
-    // Render bottom quick chamber pills
     quickStrip.innerHTML = CHAMBERS.map((ch) => `
       <button type="button" class="quick-chamber-pill" data-quick-open="${ch.id}">
-        <span>${escapeHtml(ch.badgeIcon)}</span>
+        <span style="font-family:var(--font-mono);color:${ch.themeColor};font-size:0.68rem;">${String(ch.order).padStart(2, "0")}</span>
         <span>${escapeHtml(state.lang === "hi" ? ch.shortPin.hi : ch.shortPin.en)}</span>
       </button>
     `).join("");

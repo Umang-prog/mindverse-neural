@@ -211,8 +211,8 @@ export const CHAMBERS_PART_3 = [
       hi: "डेल्टा गहन निद्रा और अल्फा शांति से लेकर ४० Hz गामा अंतर्दृष्टि और ध्यान की स्थिरता तक।"
     },
     objectTitle: {
-      en: "3D Volumetric EEG Resonance Sphere",
-      hi: "३D EEG तरंग अनुनाद गोला"
+      en: "3D 5-Channel EEG Oscilloscope Ribbons",
+      hi: "३D ५-चैनल EEG तरंग क्षेत्र"
     },
     labControls: [
       {

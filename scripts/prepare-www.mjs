@@ -12,7 +12,7 @@ for (const file of ["index.html", "manifest.webmanifest", "sw.js"]) {
   if (fs.existsSync(src)) fs.copyFileSync(src, path.join(outDir, file));
 }
 
-for (const dir of ["icons", "src", "dist"]) {
+for (const dir of ["assets", "icons", "src", "dist"]) {
   const srcDir = path.join(root, dir);
   if (fs.existsSync(srcDir)) {
     fs.cpSync(srcDir, path.join(outDir, dir), { recursive: true });

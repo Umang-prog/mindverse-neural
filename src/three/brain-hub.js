@@ -1,73 +1,87 @@
 import * as THREE from "three";
-import { getCortexTextures, getGlowTexture, fbmRidged } from "./neural-textures.js";
+import { getCortexTextures, getCerebellumFoliaNormalMap, getGlowTexture, fbmDomainWarped } from "./neural-textures.js";
+import { getStudioEnvMap, createCinematicComposer } from "./studio-env.js";
 
 /**
- * MindVerse 3D "Enter the Brain" Hub
- * Anatomically sculpted translucent cerebral hemispheres, cerebellum, brainstem,
- * subcortical nuclei (thalamus, hippocampus, amygdala, pineal bindu),
- * 36 white-matter axonal tracts with live firing action-potential pulses,
- * and smooth camera dive-in animation into each of the 9 knowledge chambers.
+ * MindVerse High-Fidelity Anatomical 3D Brain Hub
+ * - 112x84 sculpted cerebral hemispheres with Sylvian fissure & domain-warped gyri/sulci
+ * - Studio HDRI reflections + tangent-space normal & roughness maps (zero wireframe!)
+ * - Sculpted bilateral cerebellum with horizontal folia normals, pons, medulla & corpus callosum
+ * - MRI DTI-style white-matter tractography with crisp micro-impulses
+ * - Smooth spline camera dive directly into each brain region
  */
 
 export const BRAIN_REGION_PINS = [
-  { id: "neuroscience", pos: [0.68, 0.42, 1.05], color: 0x38f2ff },   // Prefrontal Cortex
-  { id: "psychology", pos: [-0.62, -0.05, 0.35], color: 0xff8f5a },   // Limbic / Amygdala-Hippocampus
-  { id: "subconscious", pos: [0.08, -0.58, 0.05], color: 0x5c7cff },  // Deep Subcortex & Brainstem
-  { id: "mann", pos: [0.0, 0.16, 0.52], color: 0xffc857 },            // Anterior Cingulate / Antahkarana Core
-  { id: "upanishads", pos: [-0.72, 0.48, -0.18], color: 0xf4a261 },   // Parietal-Temporal Vedic Sanctum
-  { id: "quantum", pos: [0.78, 0.18, -0.52], color: 0xa78bfa },       // Right Parieto-Occipital Microtubule Lattice
-  { id: "philosophy", pos: [-0.58, 0.36, 0.88], color: 0x67e8f9 },    // Left Dorsolateral Prefrontal Prism
-  { id: "brainwaves", pos: [0.0, 0.32, -1.05], color: 0x34d399 },     // Occipital / Thalamocortical Loop
-  { id: "chetna", pos: [0.0, 0.92, 0.05], color: 0xfff0b3 }           // Crown / Sahasrara Bindu
+  { id: "neuroscience", num: "01", pos: [0.56, 0.36, 1.02], color: 0x38f2ff },   // Prefrontal Cortex
+  { id: "psychology", num: "02", pos: [-0.46, -0.08, 0.24], color: 0xff8f5a },   // Limbic / Amygdala-Hippocampus
+  { id: "subconscious", num: "03", pos: [0.06, -0.62, -0.05], color: 0x6366f1 }, // Deep Subcortex & Pons
+  { id: "mann", num: "04", pos: [0.0, 0.22, 0.56], color: 0xffc857 },            // Anterior Cingulate / Antahkarana
+  { id: "upanishads", num: "05", pos: [-0.66, 0.44, -0.22], color: 0xf4a261 },   // Parietal-Temporal Sanctum
+  { id: "quantum", num: "06", pos: [0.72, 0.20, -0.48], color: 0xa78bfa },       // Right Parieto-Occipital
+  { id: "philosophy", num: "07", pos: [-0.52, 0.34, 0.84], color: 0x67e8f9 },    // Left DLPFC
+  { id: "brainwaves", num: "08", pos: [0.0, 0.24, -1.04], color: 0x34d399 },     // Occipital / Thalamocortical
+  { id: "chetna", num: "09", pos: [0.0, 0.88, 0.04], color: 0xffe8a3 }           // Crown / Sahasrara Bindu
 ];
 
-function createHemisphereGeometry(sideSign) {
-  const geo = new THREE.SphereGeometry(1, 68, 52);
+function createAnatomicalHemisphere(sideSign) {
+  const geo = new THREE.SphereGeometry(1, 112, 84);
   const pos = geo.attributes.position;
   const v = new THREE.Vector3();
 
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
 
-    // Base brain proportions: elongated front-to-back (Z), flattened medial wall
-    let x = v.x * 0.68;
-    let y = v.y * 0.86;
+    // Proportions of human cerebral hemisphere
+    let x = v.x * 0.64;
+    let y = v.y * 0.84;
     let z = v.z * 1.24;
 
-    // Flatten the medial wall facing the longitudinal fissure
+    // Flatten medial wall facing interhemispheric longitudinal fissure
     const medial = x * sideSign;
     if (medial < 0) {
-      x *= 0.16;
+      x *= 0.11;
     }
+    x += sideSign * 0.048;
 
-    // Offset hemisphere laterally from longitudinal fissure
-    x += sideSign * 0.065;
-
-    // Taper frontal pole (+Z) slightly narrower and lift base slightly
+    // Frontal pole gentle taper & superior arch
     if (z > 0) {
       const f = z / 1.24;
-      x *= 1 - f * 0.18;
-      y -= f * 0.06;
+      x *= 1 - f * 0.21;
+      y -= f * 0.08;
     }
 
-    // Temporal lobe downward/outward bulge on lateral lower middle
-    const tempDist = Math.hypot((Math.abs(x) - 0.45), (y + 0.25), (z - 0.12));
-    if (tempDist < 0.62) {
-      const bulge = Math.cos((tempDist / 0.62) * Math.PI * 0.5);
-      y -= bulge * 0.16;
-      x += sideSign * bulge * 0.13;
+    // Occipital pole slight downward curve
+    if (z < -0.5) {
+      const o = (-z - 0.5) / 0.74;
+      y += o * 0.06;
+      x *= 1 - o * 0.15;
     }
 
-    // Flatten inferior ventral base slightly
-    if (y < -0.45) {
-      y = -0.45 + (y + 0.45) * 0.42;
+    // Temporal lobe distinct inferior-lateral prominence
+    const tempDist = Math.hypot((Math.abs(x) - 0.44), (y + 0.22), (z - 0.14));
+    if (tempDist < 0.58) {
+      const bulge = Math.pow(Math.cos((tempDist / 0.58) * Math.PI * 0.5), 1.3);
+      y -= bulge * 0.18;
+      x += sideSign * bulge * 0.14;
     }
 
-    // Procedural cortical gyri & sulci folding (keep medial flat wall smooth)
-    const outerMask = THREE.MathUtils.smoothstep(Math.abs(x), 0.12, 0.45);
+    // Sylvian fissure (lateral sulcus) deep anatomical cleft separating temporal & frontal-parietal lobes
+    const sylvianLineY = -0.08 + (z - 0.25) * 0.22;
+    const sylvianDist = Math.abs(y - sylvianLineY);
+    if (z > -0.35 && z < 0.72 && Math.abs(x) > 0.28 && sylvianDist < 0.14) {
+      const cleft = Math.cos((sylvianDist / 0.14) * Math.PI * 0.5);
+      x -= sideSign * cleft * 0.075;
+    }
+
+    // Flatten ventral orbital base cleanly
+    if (y < -0.44) {
+      y = -0.44 + (y + 0.44) * 0.36;
+    }
+
+    // Multi-scale domain-warped cortical gyri & sulci 3D folding
+    const outerMask = THREE.MathUtils.smoothstep(Math.abs(x), 0.1, 0.38);
     const fold =
-      fbmRidged(v.x * 3.1 + sideSign * 2.0, v.y * 3.1 + v.z * 2.7, 3) * 0.072 +
-      Math.sin(v.x * 11 + v.z * 9) * Math.cos(v.y * 10) * 0.016;
+      fbmDomainWarped(v.x * 3.8 + sideSign * 2.3, v.y * 3.6 + v.z * 3.4, 3) * 0.064;
 
     const dir = new THREE.Vector3(x, y, z).normalize();
     x += dir.x * fold * outerMask;
@@ -81,21 +95,22 @@ function createHemisphereGeometry(sideSign) {
   return geo;
 }
 
-function createCerebellumGeometry() {
-  const geo = new THREE.SphereGeometry(0.46, 40, 28);
+function createAnatomicalCerebellum() {
+  const geo = new THREE.SphereGeometry(0.42, 80, 56);
   const pos = geo.attributes.position;
   const v = new THREE.Vector3();
   for (let i = 0; i < pos.count; i++) {
     v.fromBufferAttribute(pos, i);
-    // Double-lobed cerebellum tucked behind brainstem
-    let x = v.x * 1.38;
-    let y = v.y * 0.68;
-    let z = v.z * 0.85;
-    // Center vermis indent
-    y += Math.abs(x) * 0.08;
-    // Horizontal folia ridges
-    const folia = Math.sin(v.y * 32) * 0.018;
-    pos.setXYZ(i, x, y + folia, z + folia * 0.6);
+    let x = v.x * 1.42;
+    let y = v.y * 0.62;
+    let z = v.z * 0.82;
+    // Central vermis notch
+    const vermisIndent = Math.exp(-x * x * 18) * 0.065;
+    y -= vermisIndent;
+    z += vermisIndent * 0.5;
+    // Fine horizontal folia physical ribs
+    const folia = Math.sin(v.y * 44) * 0.011;
+    pos.setXYZ(i, x, y + folia, z + folia * 0.4);
   }
   geo.computeVertexNormals();
   return geo;
@@ -111,8 +126,8 @@ export class BrainHub3D {
     this.diveState = null;
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 80);
-    this.camera.position.set(0.3, 0.35, 4.35);
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.1, 80);
+    this.camera.position.set(0.25, 0.25, 4.3);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -122,26 +137,32 @@ export class BrainHub3D {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
+    this.renderer.toneMappingExposure = 1.15;
+
+    this.scene.environment = getStudioEnvMap(this.renderer);
+
+    const w = Math.max(240, canvas.clientWidth || 390);
+    const h = Math.max(240, canvas.clientHeight || 680);
+    const post = createCinematicComposer(this.renderer, this.scene, this.camera, w, h, 0.28);
+    this.composer = post.composer;
 
     this.rootGroup = new THREE.Group();
     this.scene.add(this.rootGroup);
 
-    // Orbit state
-    this.rotY = -0.35;
-    this.rotX = 0.14;
-    this.velY = 0.0022;
+    this.rotY = -0.52;
+    this.rotX = 0.12;
+    this.velY = 0.0018;
     this.velX = 0;
     this.targetZoom = 4.35;
     this.zoom = 4.35;
     this.autoSpin = true;
-    this.activeRegionId = null;
+    this.activeRegionId = "neuroscience";
 
     this._setupLights();
     this._buildBrain();
-    this._buildSubcorticalCore();
-    this._buildAxonTracts();
-    this._buildStarfield();
+    this._buildSubcorticalStructures();
+    this._buildDTITractography();
+    this._buildAmbientDust();
     this._bindInteractions();
     this.resize();
 
@@ -150,171 +171,190 @@ export class BrainHub3D {
   }
 
   _setupLights() {
-    const ambient = new THREE.AmbientLight(0x88b4ff, 0.65);
-    this.scene.add(ambient);
+    this.scene.add(new THREE.HemisphereLight(0x8ec5ff, 0x0c1324, 0.55));
 
-    const key = new THREE.DirectionalLight(0x7af5ff, 2.2);
-    key.position.set(3.5, 4.2, 4.0);
+    const key = new THREE.DirectionalLight(0xd8f3ff, 2.4);
+    key.position.set(3.8, 4.6, 4.2);
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0xa78bfa, 2.0);
-    rim.position.set(-4.0, 1.5, -3.5);
-    this.scene.add(rim);
+    const rimCool = new THREE.DirectionalLight(0x38bdf8, 1.5);
+    rimCool.position.set(-4.2, 1.0, -3.5);
+    this.scene.add(rimCool);
 
-    const warmCore = new THREE.PointLight(0xffcc66, 2.4, 4.5);
-    warmCore.position.set(0, 0.15, 0.1);
-    this.rootGroup.add(warmCore);
-    this.coreLight = warmCore;
+    const rimWarm = new THREE.DirectionalLight(0xffcb80, 1.15);
+    rimWarm.position.set(4.0, -1.5, -2.5);
+    this.scene.add(rimWarm);
+
+    this.coreLight = new THREE.PointLight(0xffd27d, 1.6, 3.2);
+    this.coreLight.position.set(0, 0.08, 0.05);
+    this.rootGroup.add(this.coreLight);
   }
 
   _buildBrain() {
-    const { bumpMap, colorMap } = getCortexTextures();
+    const { normalMap, colorMap, roughnessMap } = getCortexTextures();
 
+    // Realistic wet semi-translucent cortical tissue (zero wireframe!)
     const cortexMat = new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
+      color: 0xa5d8ff,
       map: colorMap,
-      bumpMap,
-      bumpScale: 0.032,
-      roughness: 0.24,
-      metalness: 0.08,
-      transmission: 0.56,
-      thickness: 0.9,
-      ior: 1.38,
+      normalMap,
+      normalScale: new THREE.Vector2(1.45, 1.45),
+      roughnessMap,
+      roughness: 0.34,
+      metalness: 0.04,
+      transmission: 0.42,
+      thickness: 1.05,
+      ior: 1.39,
+      attenuationColor: new THREE.Color(0x0b223e),
+      attenuationDistance: 1.1,
       transparent: true,
-      opacity: 0.72,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.18,
-      emissive: new THREE.Color(0x091d36),
-      emissiveIntensity: 0.55
+      opacity: 0.84,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.14,
+      envMapIntensity: 1.75
     });
 
-    const wireMat = new THREE.MeshBasicMaterial({
-      color: 0x38f2ff,
-      wireframe: true,
-      transparent: true,
-      opacity: 0.085,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false
-    });
-
-    const leftGeo = createHemisphereGeometry(-1);
-    const rightGeo = createHemisphereGeometry(1);
-
-    this.leftHemi = new THREE.Mesh(leftGeo, cortexMat);
-    this.rightHemi = new THREE.Mesh(rightGeo, cortexMat);
+    this.leftHemi = new THREE.Mesh(createAnatomicalHemisphere(-1), cortexMat);
+    this.rightHemi = new THREE.Mesh(createAnatomicalHemisphere(1), cortexMat);
     this.rootGroup.add(this.leftHemi, this.rightHemi);
 
-    // Subtle holographic synaptic mesh shell
-    this.rootGroup.add(new THREE.Mesh(leftGeo, wireMat));
-    this.rootGroup.add(new THREE.Mesh(rightGeo, wireMat));
-
-    // Cerebellum
-    const cereGeo = createCerebellumGeometry();
+    // Sculpted anatomical Cerebellum with fine folia normal map
+    const foliaNormal = getCerebellumFoliaNormalMap();
     const cereMat = new THREE.MeshPhysicalMaterial({
-      color: 0x6366f1,
-      bumpMap,
-      bumpScale: 0.02,
-      roughness: 0.3,
+      color: 0x6b7fa8,
+      normalMap: foliaNormal,
+      normalScale: new THREE.Vector2(1.4, 1.4),
+      roughness: 0.38,
+      metalness: 0.04,
+      transmission: 0.25,
+      thickness: 0.8,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.2,
       transparent: true,
-      opacity: 0.76,
-      transmission: 0.4,
-      emissive: new THREE.Color(0x1b1240),
-      emissiveIntensity: 0.5
+      opacity: 0.9,
+      envMapIntensity: 1.5
     });
-    this.cerebellum = new THREE.Mesh(cereGeo, cereMat);
-    this.cerebellum.position.set(0, -0.58, -0.72);
+    this.cerebellum = new THREE.Mesh(createAnatomicalCerebellum(), cereMat);
+    this.cerebellum.position.set(0, -0.56, -0.68);
     this.cerebellum.rotation.x = 0.22;
     this.rootGroup.add(this.cerebellum);
 
-    // Brainstem (Pons + Medulla descending curve)
+    // Anatomical Brainstem (Midbrain + Pons bulge + Tapered Medulla)
     const stemCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.15, -0.1),
-      new THREE.Vector3(0, -0.58, -0.22),
-      new THREE.Vector3(0, -1.05, -0.34),
-      new THREE.Vector3(0, -1.38, -0.38)
+      new THREE.Vector3(0, -0.1, -0.08),
+      new THREE.Vector3(0, -0.46, -0.16),
+      new THREE.Vector3(0, -0.82, -0.26),
+      new THREE.Vector3(0, -1.28, -0.34)
     ]);
-    const stemGeo = new THREE.TubeGeometry(stemCurve, 24, 0.145, 16, false);
+    const stemGeo = new THREE.TubeGeometry(stemCurve, 36, 0.125, 24, false);
+    // Sculpt pons bulge & medulla taper cleanly along stem
+    const sPos = stemGeo.attributes.position;
+    for (let i = 0; i < sPos.count; i++) {
+      const y = sPos.getY(i);
+      const x = sPos.getX(i);
+      const z = sPos.getZ(i);
+      // Pons anterior bulge around y = -0.48
+      const pons = Math.exp(-Math.pow((y + 0.48) * 4.5, 2)) * 0.055;
+      // Medulla taper below y = -0.8
+      const taper = y < -0.75 ? THREE.MathUtils.clamp(1 - (-0.75 - y) * 0.72, 0.56, 1) : 1;
+      sPos.setXYZ(i, x * taper, y, (z + pons * (z > -0.16 ? 1.2 : 0.2)) * taper);
+    }
+    stemGeo.computeVertexNormals();
+
     const stemMat = new THREE.MeshPhysicalMaterial({
-      color: 0x4f6ef7,
-      roughness: 0.28,
+      color: 0x5c739e,
+      roughness: 0.36,
+      clearcoat: 0.8,
+      clearcoatRoughness: 0.2,
       transparent: true,
-      opacity: 0.78,
-      emissive: new THREE.Color(0x11204a),
-      emissiveIntensity: 0.45
+      opacity: 0.9,
+      envMapIntensity: 1.4
     });
     this.brainstem = new THREE.Mesh(stemGeo, stemMat);
     this.rootGroup.add(this.brainstem);
   }
 
-  _buildSubcorticalCore() {
+  _buildSubcorticalStructures() {
     this.subcorticalGroup = new THREE.Group();
     this.rootGroup.add(this.subcorticalGroup);
 
-    // Glowing Thalamus pair
-    const thalGeo = new THREE.SphereGeometry(0.16, 20, 16);
-    thalGeo.scale(0.85, 0.75, 1.25);
+    // Corpus Callosum arch bridging hemispheres
+    const ccCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.04, 0.46),
+      new THREE.Vector3(0, 0.28, 0.22),
+      new THREE.Vector3(0, 0.31, -0.12),
+      new THREE.Vector3(0, 0.14, -0.42)
+    ]);
+    const ccGeo = new THREE.TubeGeometry(ccCurve, 28, 0.075, 14, false);
+    ccGeo.scale(1.6, 0.7, 1);
+    const ccMat = new THREE.MeshPhysicalMaterial({
+      color: 0xcbe7ff,
+      roughness: 0.28,
+      emissive: 0x164e63,
+      emissiveIntensity: 0.45
+    });
+    this.subcorticalGroup.add(new THREE.Mesh(ccGeo, ccMat));
+
+    // Bilateral Thalamus
+    const thalGeo = new THREE.SphereGeometry(0.14, 24, 18);
+    thalGeo.scale(0.8, 0.72, 1.28);
     const thalMat = new THREE.MeshStandardMaterial({
-      color: 0x67e8f9,
-      emissive: 0x22d3ee,
-      emissiveIntensity: 1.4,
-      roughness: 0.2
+      color: 0x7dd3fc,
+      emissive: 0x0ea5e9,
+      emissiveIntensity: 0.75,
+      roughness: 0.25
     });
     const tL = new THREE.Mesh(thalGeo, thalMat);
-    tL.position.set(-0.14, -0.02, 0.02);
+    tL.position.set(-0.13, -0.01, 0.01);
     const tR = new THREE.Mesh(thalGeo, thalMat);
-    tR.position.set(0.14, -0.02, 0.02);
+    tR.position.set(0.13, -0.01, 0.01);
     this.subcorticalGroup.add(tL, tR);
 
-    // Twin Hippocampus C-curves
+    // Hippocampus C-arches
     const hippoMat = new THREE.MeshStandardMaterial({
-      color: 0xffb454,
-      emissive: 0xff8f3f,
-      emissiveIntensity: 1.35,
-      roughness: 0.25
+      color: 0xfdba74,
+      emissive: 0xea580c,
+      emissiveIntensity: 0.65,
+      roughness: 0.3
     });
     for (const s of [-1, 1]) {
       const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(s * 0.2, 0.05, -0.25),
-        new THREE.Vector3(s * 0.36, -0.14, -0.05),
-        new THREE.Vector3(s * 0.34, -0.26, 0.22),
-        new THREE.Vector3(s * 0.24, -0.24, 0.38)
+        new THREE.Vector3(s * 0.18, 0.06, -0.22),
+        new THREE.Vector3(s * 0.34, -0.14, -0.02),
+        new THREE.Vector3(s * 0.31, -0.25, 0.22),
+        new THREE.Vector3(s * 0.21, -0.22, 0.36)
       ]);
-      const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.045, 10, false), hippoMat);
-      this.subcorticalGroup.add(mesh);
+      this.subcorticalGroup.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.036, 10, false), hippoMat));
     }
 
-    // Radiant Bindu / Pineal Core
-    const binduGeo = new THREE.OctahedronGeometry(0.11, 2);
-    const binduMat = new THREE.MeshBasicMaterial({
-      color: 0xfff3c4,
-      transparent: true,
-      opacity: 0.95
-    });
-    this.binduCore = new THREE.Mesh(binduGeo, binduMat);
-    this.binduCore.position.set(0, 0.14, 0.02);
+    // Subtle Pineal / Crown Bindu precision jewel
+    this.binduCore = new THREE.Mesh(
+      new THREE.SphereGeometry(0.055, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0xfff5d1 })
+    );
+    this.binduCore.position.set(0, 0.11, -0.04);
     this.subcorticalGroup.add(this.binduCore);
 
-    // Region Node Beacons (raycastable + glowing halos)
+    // 9 Ultra-Crisp Pinpoint Region Reticles (NO bulky spheres/bubbles!)
     this.regionMeshes = [];
     const glowTex = getGlowTexture();
-    const nodeGeo = new THREE.SphereGeometry(0.055, 16, 16);
+    const dotGeo = new THREE.SphereGeometry(0.028, 16, 16);
 
     for (const pin of BRAIN_REGION_PINS) {
       const mat = new THREE.MeshBasicMaterial({ color: pin.color });
-      const node = new THREE.Mesh(nodeGeo, mat);
+      const node = new THREE.Mesh(dotGeo, mat);
       node.position.set(...pin.pos);
       node.userData.regionId = pin.id;
 
-      const spriteMat = new THREE.SpriteMaterial({
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({
         map: glowTex,
         color: pin.color,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.72,
         blending: THREE.AdditiveBlending,
         depthWrite: false
-      });
-      const halo = new THREE.Sprite(spriteMat);
-      halo.scale.set(0.32, 0.32, 1);
+      }));
+      halo.scale.set(0.14, 0.14, 1);
       node.add(halo);
       node.userData.halo = halo;
 
@@ -323,54 +363,44 @@ export class BrainHub3D {
     }
   }
 
-  _buildAxonTracts() {
-    this.tracts = [];
+  _buildDTITractography() {
     const tractGroup = new THREE.Group();
     this.rootGroup.add(tractGroup);
-
-    const pairs = [];
-    for (let i = 0; i < BRAIN_REGION_PINS.length; i++) {
-      for (let j = i + 1; j < BRAIN_REGION_PINS.length; j++) {
-        if ((i + j) % 2 === 0 || i === 8 || j === 3) {
-          pairs.push([BRAIN_REGION_PINS[i], BRAIN_REGION_PINS[j]]);
-        }
-      }
-    }
 
     const pulsePositions = [];
     const pulseColors = [];
     this.pulseTrackers = [];
 
-    for (const [a, b] of pairs) {
-      const pA = new THREE.Vector3(...a.pos);
-      const pB = new THREE.Vector3(...b.pos);
-      const mid = pA.clone().add(pB).multiplyScalar(0.42);
-      mid.y += 0.08;
-      const curve = new THREE.CatmullRomCurve3([pA, mid, pB]);
+    for (let i = 0; i < BRAIN_REGION_PINS.length; i++) {
+      for (let j = i + 1; j < BRAIN_REGION_PINS.length; j++) {
+        if ((i + j) % 2 !== 0 && i !== 8 && j !== 3) continue;
+        const a = BRAIN_REGION_PINS[i];
+        const b = BRAIN_REGION_PINS[j];
+        const pA = new THREE.Vector3(...a.pos);
+        const pB = new THREE.Vector3(...b.pos);
+        const mid = pA.clone().add(pB).multiplyScalar(0.38);
+        mid.y += 0.06;
+        const curve = new THREE.CatmullRomCurve3([pA, mid, pB]);
 
-      const pts = curve.getPoints(28);
-      const geo = new THREE.BufferGeometry().setFromPoints(pts);
-      const mat = new THREE.LineBasicMaterial({
-        color: a.color,
-        transparent: true,
-        opacity: 0.22,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      });
-      tractGroup.add(new THREE.Line(geo, mat));
-
-      // 3 action-potential photon pulses per axonal tract
-      for (let k = 0; k < 3; k++) {
-        const t = k / 3 + Math.random() * 0.2;
-        const pos = curve.getPoint(t % 1);
-        pulsePositions.push(pos.x, pos.y, pos.z);
-        const c = new THREE.Color(a.color).lerp(new THREE.Color(b.color), 0.5);
-        pulseColors.push(c.r, c.g, c.b);
-        this.pulseTrackers.push({
-          curve,
-          t: t % 1,
-          speed: 0.22 + Math.random() * 0.25
+        const pts = curve.getPoints(32);
+        const geo = new THREE.BufferGeometry().setFromPoints(pts);
+        const mat = new THREE.LineBasicMaterial({
+          color: a.color,
+          transparent: true,
+          opacity: 0.18,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
         });
+        tractGroup.add(new THREE.Line(geo, mat));
+
+        for (let k = 0; k < 2; k++) {
+          const t = (k * 0.5 + Math.random() * 0.3) % 1;
+          const pt = curve.getPoint(t);
+          pulsePositions.push(pt.x, pt.y, pt.z);
+          const c = new THREE.Color(a.color).lerp(new THREE.Color(b.color), 0.5);
+          pulseColors.push(c.r, c.g, c.b);
+          this.pulseTrackers.push({ curve, t, speed: 0.24 + Math.random() * 0.22 });
+        }
       }
     }
 
@@ -379,11 +409,11 @@ export class BrainHub3D {
     pGeo.setAttribute("color", new THREE.Float32BufferAttribute(pulseColors, 3));
 
     const pMat = new THREE.PointsMaterial({
-      size: 0.095,
+      size: 0.036,
       map: getGlowTexture(),
       vertexColors: true,
       transparent: true,
-      opacity: 0.95,
+      opacity: 0.92,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
@@ -392,11 +422,11 @@ export class BrainHub3D {
     this.rootGroup.add(this.pulsePoints);
   }
 
-  _buildStarfield() {
-    const count = 320;
+  _buildAmbientDust() {
+    const count = 220;
     const positions = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      const r = 4.2 + Math.random() * 9.0;
+      const r = 4.6 + Math.random() * 8.0;
       const theta = Math.random() * Math.PI * 2;
       const phi = Math.acos(2 * Math.random() - 1);
       positions[i * 3] = r * Math.sin(phi) * Math.cos(theta);
@@ -406,24 +436,22 @@ export class BrainHub3D {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
     const mat = new THREE.PointsMaterial({
-      size: 0.075,
+      size: 0.03,
       map: getGlowTexture(),
-      color: 0x7dd3fc,
+      color: 0x93c5fd,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.28,
       blending: THREE.AdditiveBlending,
       depthWrite: false
     });
-    this.stars = new THREE.Points(geo, mat);
-    this.scene.add(this.stars);
+    this.dust = new THREE.Points(geo, mat);
+    this.scene.add(this.dust);
   }
 
   _bindInteractions() {
     const el = this.canvas;
-    let pointers = new Map();
+    const pointers = new Map();
     let dragging = false;
-    let startX = 0;
-    let startY = 0;
     let movedDist = 0;
     let lastPinchDist = null;
     const raycaster = new THREE.Raycaster();
@@ -433,8 +461,6 @@ export class BrainHub3D {
       pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pointers.size === 1) {
         dragging = true;
-        startX = e.clientX;
-        startY = e.clientY;
         movedDist = 0;
         this.autoSpin = false;
       } else if (pointers.size === 2) {
@@ -456,13 +482,12 @@ export class BrainHub3D {
         this.velY = dx * 0.0065;
         this.velX = dy * 0.0055;
         this.rotY += this.velY;
-        this.rotX = THREE.MathUtils.clamp(this.rotX + this.velX, -0.85, 0.95);
+        this.rotX = THREE.MathUtils.clamp(this.rotX + this.velX, -0.82, 0.9);
       } else if (pointers.size === 2) {
         const pts = [...pointers.values()];
         const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
         if (lastPinchDist != null) {
-          const delta = (lastPinchDist - dist) * 0.012;
-          this.targetZoom = THREE.MathUtils.clamp(this.targetZoom + delta, 2.55, 6.2);
+          this.targetZoom = THREE.MathUtils.clamp(this.targetZoom + (lastPinchDist - dist) * 0.012, 2.6, 6.0);
         }
         lastPinchDist = dist;
       }
@@ -476,7 +501,7 @@ export class BrainHub3D {
         dragging = false;
         setTimeout(() => {
           if (!dragging && !this.diveState) this.autoSpin = true;
-        }, 2800);
+        }, 3200);
       }
 
       if (wasTap) {
@@ -487,9 +512,8 @@ export class BrainHub3D {
         );
         raycaster.setFromCamera(ndc, this.camera);
         const hits = raycaster.intersectObjects(this.regionMeshes, false);
-        if (hits.length > 0) {
-          const regionId = hits[0].object.userData.regionId;
-          if (regionId) this.onSelectRegion(regionId);
+        if (hits.length > 0 && hits[0].object.userData.regionId) {
+          this.onSelectRegion(hits[0].object.userData.regionId);
         }
       }
     };
@@ -497,7 +521,7 @@ export class BrainHub3D {
     const onWheel = (e) => {
       if (this.diveState) return;
       e.preventDefault();
-      this.targetZoom = THREE.MathUtils.clamp(this.targetZoom + e.deltaY * 0.0028, 2.55, 6.2);
+      this.targetZoom = THREE.MathUtils.clamp(this.targetZoom + e.deltaY * 0.0026, 2.6, 6.0);
     };
 
     el.addEventListener("pointerdown", onDown);
@@ -515,28 +539,24 @@ export class BrainHub3D {
     };
   }
 
-  /**
-   * Smoothly dives the camera into the specified brain region before opening its chamber!
-   */
   diveIntoRegion(regionId, onComplete) {
     const pin = BRAIN_REGION_PINS.find((p) => p.id === regionId) || BRAIN_REGION_PINS[0];
-    const targetLocal = new THREE.Vector3(...pin.pos);
     this.rootGroup.updateMatrixWorld(true);
-    const targetWorld = targetLocal.clone().applyMatrix4(this.rootGroup.matrixWorld);
+    const targetWorld = new THREE.Vector3(...pin.pos).applyMatrix4(this.rootGroup.matrixWorld);
 
     this.diveState = {
       startPos: this.camera.position.clone(),
-      endPos: targetWorld.clone().multiplyScalar(0.58),
+      endPos: targetWorld.clone().multiplyScalar(0.54),
       lookTarget: targetWorld,
       progress: 0,
-      duration: 0.68,
+      duration: 0.62,
       onComplete
     };
   }
 
   resetCamera() {
     this.diveState = null;
-    this.camera.position.set(0.3, 0.35, 4.35);
+    this.camera.position.set(0.25, 0.25, 4.35);
     this.camera.lookAt(0, 0, 0);
     this.targetZoom = 4.35;
     this.zoom = 4.35;
@@ -558,11 +578,10 @@ export class BrainHub3D {
     const w = Math.max(200, parent.clientWidth);
     const h = Math.max(200, parent.clientHeight);
     this.camera.aspect = w / h;
-    // Slightly zoom out on narrow portrait phones so full brain + pins stay well-framed
-    const aspectBoost = w < 480 ? 0.65 : 0;
-    this.baseZOffset = aspectBoost;
+    this.baseZOffset = w < 480 ? 0.58 : 0;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h, false);
+    this.composer.setSize(w, h);
   }
 
   _animate() {
@@ -576,7 +595,6 @@ export class BrainHub3D {
     if (this.diveState) {
       this.diveState.progress += dt / this.diveState.duration;
       const p = Math.min(1, this.diveState.progress);
-      // Cubic ease-in-out
       const ease = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
       this.camera.position.lerpVectors(this.diveState.startPos, this.diveState.endPos, ease);
       this.camera.lookAt(this.diveState.lookTarget);
@@ -587,29 +605,26 @@ export class BrainHub3D {
       }
     } else {
       if (this.autoSpin) {
-        this.velY = THREE.MathUtils.lerp(this.velY, 0.0028, 0.04);
+        this.velY = THREE.MathUtils.lerp(this.velY, 0.0022, 0.04);
       } else {
         this.velY *= 0.92;
       }
       this.velX *= 0.9;
       this.rotY += this.velY;
-      this.rotX = THREE.MathUtils.clamp(this.rotX + this.velX, -0.85, 0.95);
+      this.rotX = THREE.MathUtils.clamp(this.rotX + this.velX, -0.82, 0.9);
 
       this.rootGroup.rotation.y = this.rotY;
       this.rootGroup.rotation.x = this.rotX;
-      this.rootGroup.position.y = Math.sin(t * 1.1) * 0.04;
+      this.rootGroup.position.y = Math.sin(t * 0.95) * 0.025;
 
       this.zoom = THREE.MathUtils.lerp(this.zoom, this.targetZoom + (this.baseZOffset || 0), 0.1);
-      this.camera.position.set(0.18, 0.22, this.zoom);
+      this.camera.position.set(0.16, 0.18, this.zoom);
       this.camera.lookAt(0, 0, 0);
     }
 
-    // Pulse Bindu & action potentials
     if (this.binduCore) {
-      const s = 1 + Math.sin(t * 3.2) * 0.14;
-      this.binduCore.scale.setScalar(s);
-      this.binduCore.rotation.y += dt * 0.9;
-      this.coreLight.intensity = 2.0 + Math.sin(t * 2.6) * 0.55;
+      this.binduCore.scale.setScalar(1 + Math.sin(t * 2.8) * 0.1);
+      this.coreLight.intensity = 1.45 + Math.sin(t * 2.2) * 0.3;
     }
 
     if (this.pulsePoints && this.pulseTrackers) {
@@ -623,7 +638,6 @@ export class BrainHub3D {
       posAttr.needsUpdate = true;
     }
 
-    // Highlight region halos & project 2D HUD pin positions
     const projected = [];
     const width = this.canvas.clientWidth;
     const height = this.canvas.clientHeight;
@@ -635,38 +649,32 @@ export class BrainHub3D {
       const m = this.regionMeshes[i];
       const isActive = m.userData.regionId === this.activeRegionId;
       const halo = m.userData.halo;
-      const pulse = 0.28 + Math.sin(t * 3.5 + i) * 0.06 + (isActive ? 0.16 : 0);
-      halo.scale.set(pulse, pulse, 1);
+      const s = (isActive ? 0.22 : 0.12) + Math.sin(t * 3.2 + i) * 0.025;
+      halo.scale.set(s, s, 1);
 
       const worldPos = m.getWorldPosition(new THREE.Vector3());
-      const vNorm = worldPos.clone().normalize();
-      // Depth visibility relative to camera view
       const facing = worldPos.clone().sub(this.camera.position).normalize().dot(camDir);
       const ndc = worldPos.clone().project(this.camera);
 
       projected.push({
         id: m.userData.regionId,
+        num: BRAIN_REGION_PINS[i].num,
         x: (ndc.x * 0.5 + 0.5) * width,
         y: (-ndc.y * 0.5 + 0.5) * height,
-        depth: ndc.z,
-        // Front-facing vs rear attenuation
-        frontness: THREE.MathUtils.clamp(1.15 - (worldPos.z < -0.35 ? 0.55 : 0) + (facing > 0 ? 0.1 : -1), 0.25, 1),
+        frontness: THREE.MathUtils.clamp(1.1 - (worldPos.z < -0.35 ? 0.52 : 0) + (facing > 0 ? 0.1 : -1), 0.22, 1),
         visible: ndc.z < 1 && !this.diveState
       });
     }
 
     this.onPinProject(projected);
-
-    if (this.stars) {
-      this.stars.rotation.y += dt * 0.025;
-    }
-
-    this.renderer.render(this.scene, this.camera);
+    if (this.dust) this.dust.rotation.y += dt * 0.015;
+    this.composer.render();
   }
 
   dispose() {
     this.disposed = true;
     this._cleanupEvents?.();
+    this.composer?.dispose?.();
     this.renderer.dispose();
   }
 }
