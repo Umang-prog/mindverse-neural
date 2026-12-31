@@ -1,0 +1,97 @@
+name: Build & Release MindVerse Android APK
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: true
+        default: "v1.0.0"
+
+permissions:
+  contents: write
+
+jobs:
+  build-android-release:
+    name: Build Signed MindVerse APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install & Sync Capacitor Android
+        run: |
+          npm ci
+          npm run cap:sync
+
+      - name: Prepare Release Signing Keystore
+        env:
+          SECRET_KS: ${{ secrets.KEYSTORE_BASE64 }}
+          SECRET_KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          SECRET_ALIAS: ${{ secrets.KEY_ALIAS }}
+          SECRET_KEY_PASS: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          KS_FILE="${{ runner.temp }}/mindverse-release.jks"
+          if [ -n "$SECRET_KS" ]; then
+            echo "$SECRET_KS" | base64 --decode > "$KS_FILE"
+            echo "ANDROID_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=$SECRET_KS_PASS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=$SECRET_ALIAS" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=$SECRET_KEY_PASS" >> "$GITHUB_ENV"
+          else
+            keytool -genkeypair -v \
+              -keystore "$KS_FILE" \
+              -storetype PKCS12 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -alias mindverse \
+              -storepass mindverse-release \
+              -keypass mindverse-release \
+              -dname "CN=MindVerse, OU=NeuralObservatory, O=MindVerse, C=IN"
+            echo "ANDROID_KEYSTORE_PATH=$KS_FILE" >> "$GITHUB_ENV"
+            echo "ANDROID_KEYSTORE_PASSWORD=mindverse-release" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_ALIAS=mindverse" >> "$GITHUB_ENV"
+            echo "ANDROID_KEY_PASSWORD=mindverse-release" >> "$GITHUB_ENV"
+          fi
+
+      - name: Set Version Metadata
+        run: |
+          RAW_TAG="${GITHUB_REF_NAME}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            RAW_TAG="${{ inputs.tag }}"
+          fi
+          CLEAN_VER="${RAW_TAG#v}"
+          echo "RELEASE_TAG=${RAW_TAG}" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_NAME=${CLEAN_VER:-1.0.0}" >> "$GITHUB_ENV"
+          echo "ANDROID_VERSION_CODE=${{ github.run_number }}" >> "$GITHUB_ENV"
+
+      - name: Build Release APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Publish Release APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: "MindVerse ${{ env.RELEASE_TAG }}"
+          generate_release_notes: true
+          files: |
+            android/app/build/outputs/apk/release/app-release.apk

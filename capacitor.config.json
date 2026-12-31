@@ -1,0 +1,9 @@
+{
+  "appId": "com.mindverse.neural",
+  "appName": "MindVerse",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#04070f",
+    "allowMixedContent": false
+  }
+}

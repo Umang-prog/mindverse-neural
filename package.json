@@ -1,0 +1,22 @@
+{
+  "name": "mindverse",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MindVerse — Cinematic 3D Enter-the-Brain Android & Web Knowledge Platform from School/Gurukul to PhD/Scientist/Rishi depth.",
+  "scripts": {
+    "dev": "npx esbuild src/main.js --bundle --format=esm --sourcemap --outfile=dist/mindverse.bundle.js --watch",
+    "build:web": "npx esbuild src/main.js --bundle --format=esm --minify --outfile=dist/mindverse.bundle.js && node scripts/prepare-www.mjs",
+    "cap:sync": "npm run build:web && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/app": "^7.0.0",
+    "@capacitor/core": "^7.0.0",
+    "@capacitor/haptics": "^7.0.0",
+    "three": "^0.175.0"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "esbuild": "^0.25.0"
+  }
+}
