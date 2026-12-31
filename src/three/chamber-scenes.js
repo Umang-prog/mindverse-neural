@@ -1,12 +1,27 @@
 import * as THREE from "three";
-import { getGlowTexture, getMandalaTexture, getCortexTextures } from "./neural-textures.js";
+import { getGlowTexture, getMandalaTexture } from "./neural-textures.js";
 import { getStudioEnvMap, createCinematicComposer } from "./studio-env.js";
+import {
+  createFresnelTissueMaterial,
+  createBokehField,
+  buildLightningPoints,
+  buildRecursiveBranchCurves
+} from "./neural-shaders.js";
 
 /**
- * MindVerse Realistic Chamber3DViewport
- * All 9 chambers use Studio HDRI reflections, tight UnrealBloom post-processing,
- * instanced biological structures, and custom GLSL shaders — zero low-poly toys.
+ * MindVerse Cinematic Chamber3DViewport
+ * Matches reference visual standard (translucent Fresnel glass-tissue,
+ * multi-level recursive organic branching, fractal electric lightning,
+ * depth bokeh fields, and custom GLSL shaders across all 9 chambers).
  */
+
+function attachFoldAttr(geo, val = 0.72) {
+  const count = geo.attributes.position.count;
+  const arr = new Float32Array(count);
+  arr.fill(val);
+  geo.setAttribute("aFold", new THREE.BufferAttribute(arr, 1));
+  return geo;
+}
 
 export class Chamber3DViewport {
   constructor(canvas) {
@@ -17,7 +32,7 @@ export class Chamber3DViewport {
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.1, 60);
-    this.camera.position.set(0, 0.35, 3.85);
+    this.camera.position.set(0, 0.28, 3.85);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -27,21 +42,23 @@ export class Chamber3DViewport {
     });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.18;
-
+    this.renderer.toneMappingExposure = 1.22;
     this.scene.environment = getStudioEnvMap(this.renderer);
 
     const w = Math.max(200, canvas.clientWidth || 390);
     const h = Math.max(180, canvas.clientHeight || 260);
-    const post = createCinematicComposer(this.renderer, this.scene, this.camera, w, h, 0.3);
+    const post = createCinematicComposer(this.renderer, this.scene, this.camera, w, h, 0.44);
     this.composer = post.composer;
 
     this.stage = new THREE.Group();
     this.scene.add(this.stage);
 
-    this.rotY = 0.25;
-    this.rotX = 0.18;
-    this.velY = 0.0028;
+    this.bokeh = createBokehField(90, 1.8, 5.2);
+    this.scene.add(this.bokeh);
+
+    this.rotY = 0.2;
+    this.rotX = 0.14;
+    this.velY = 0.0024;
     this.params = {
       firePulse: 0,
       myelin: 1.0,
@@ -55,6 +72,7 @@ export class Chamber3DViewport {
       witnessRadius: 0.65
     };
 
+    this.shaderMaterials = [];
     this._setupLights();
     this._bindTouch();
     this.resize();
@@ -63,16 +81,16 @@ export class Chamber3DViewport {
   }
 
   _setupLights() {
-    this.scene.add(new THREE.HemisphereLight(0xa5d8ff, 0x0a1020, 0.6));
-    const key = new THREE.DirectionalLight(0xe0f5ff, 2.3);
+    this.scene.add(new THREE.HemisphereLight(0xa5d8ff, 0x091022, 0.65));
+    const key = new THREE.DirectionalLight(0xe0f5ff, 2.4);
     key.position.set(3.5, 4.5, 4.0);
     this.scene.add(key);
 
-    const rim = new THREE.DirectionalLight(0x818cf8, 1.5);
+    const rim = new THREE.DirectionalLight(0x6366f1, 1.6);
     rim.position.set(-4.0, 1.2, -3.5);
     this.scene.add(rim);
 
-    const warm = new THREE.PointLight(0xffcb77, 1.7, 9);
+    const warm = new THREE.PointLight(0xffcb77, 1.8, 9);
     warm.position.set(1.2, 0.8, 2.0);
     this.scene.add(warm);
   }
@@ -116,15 +134,16 @@ export class Chamber3DViewport {
     while (this.stage.children.length > 0) {
       this.stage.remove(this.stage.children[0]);
     }
-    this.rotY = 0.22;
-    this.rotX = 0.16;
-    this.camera.position.set(0, 0.35, 3.85);
+    this.shaderMaterials = [];
+    this.rotY = 0.2;
+    this.rotX = 0.14;
+    this.camera.position.set(0, 0.28, 3.85);
     this.camera.lookAt(0, 0, 0);
     this.updater = null;
 
     const builders = {
-      neuroscience: () => this._buildNeuron(),
-      psychology: () => this._buildLimbic(),
+      neuroscience: () => this._buildHeroNeuron(),
+      psychology: () => this._buildLimbicHologram(),
       subconscious: () => this._buildSubcorticalDepth(),
       mann: () => this._buildAntahkaranaAstrolabe(),
       upanishads: () => this._buildPanchaKosha(),
@@ -146,222 +165,231 @@ export class Chamber3DViewport {
     else if (action === "toggle-dive") this.params.subDive = this.params.subDive > 0.5 ? 0 : 1;
   }
 
-  /* 1. NEUROSCIENCE: Pyramidal Neuron + 120 Instanced Dendritic Spines + Lipid Myelin + Cutaway Synapse */
-  _buildNeuron() {
+  /* 1. NEUROSCIENCE: Translucent Glass Soma + 4-Level Recursive Dendritic Tree + Myelin + Fractal Lightning */
+  _buildHeroNeuron() {
     const g = new THREE.Group();
-    const { normalMap } = getCortexTextures();
+    g.position.y = -0.12;
+    const glow = getGlowTexture();
 
-    // Organically tapered Pyramidal Soma
-    const somaGeo = new THREE.SphereGeometry(0.36, 48, 36);
+    const glassTissueMat = createFresnelTissueMaterial({
+      rimColor: 0x7ef5ff,
+      coreColor: 0x071a33,
+      accentColor: 0xffb454,
+      rimPower: 2.2,
+      opacity: 0.9,
+      contourIntensity: 0.0
+    });
+    this.shaderMaterials.push(glassTissueMat);
+
+    // Organic stellate Soma gently tapered toward dendritic roots (not a big plain sphere!)
+    const dendriteConfigs = [
+      new THREE.Vector3(-0.75, 0.72, 0.15),
+      new THREE.Vector3(0.75, 0.72, -0.15),
+      new THREE.Vector3(-0.92, 0.2, -0.25),
+      new THREE.Vector3(0.92, 0.2, 0.25),
+      new THREE.Vector3(0.0, 0.86, 0.42)
+    ];
+
+    const somaGeo = new THREE.SphereGeometry(0.165, 44, 34);
     const sPos = somaGeo.attributes.position;
+    const sVec = new THREE.Vector3();
     for (let i = 0; i < sPos.count; i++) {
-      const x = sPos.getX(i);
-      const y = sPos.getY(i);
-      const z = sPos.getZ(i);
-      // Pyramidal apical pull toward -X/up
-      const pyr = THREE.MathUtils.clamp((-x + 0.3) * 0.6, 0, 1);
-      sPos.setXYZ(i, x * (1.2 + pyr * 0.3), y * (0.95 - pyr * 0.15), z * (0.95 - pyr * 0.15));
+      sVec.fromBufferAttribute(sPos, i);
+      const dir = sVec.clone().normalize();
+      let pull = 0;
+      for (const d of dendriteConfigs) {
+        const align = Math.max(0, dir.dot(d.clone().normalize()));
+        pull += Math.pow(align, 6) * 0.075;
+      }
+      // Slight taper down toward axon hillock
+      const hillock = Math.pow(Math.max(0, -dir.y), 5) * 0.08;
+      sVec.multiplyScalar(1 + pull + hillock);
+      sPos.setXYZ(i, sVec.x, sVec.y, sVec.z);
     }
     somaGeo.computeVertexNormals();
+    attachFoldAttr(somaGeo, 0.82);
 
-    const membraneMat = new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      normalMap,
-      normalScale: new THREE.Vector2(0.4, 0.4),
-      roughness: 0.18,
-      transmission: 0.62,
-      thickness: 0.9,
-      ior: 1.38,
-      clearcoat: 1.0,
-      transparent: true,
-      opacity: 0.86,
-      envMapIntensity: 1.8
-    });
-    const soma = new THREE.Mesh(somaGeo, membraneMat);
-    soma.position.set(-1.12, 0.12, 0);
+    const soma = new THREE.Mesh(somaGeo, glassTissueMat);
+    soma.position.set(0, 0.42, 0);
     g.add(soma);
 
-    const nucleus = new THREE.Mesh(
-      new THREE.SphereGeometry(0.14, 28, 20),
-      new THREE.MeshPhysicalMaterial({ color: 0xfde68a, emissive: 0xd97706, emissiveIntensity: 0.7, roughness: 0.25 })
-    );
-    soma.add(nucleus);
-
-    // Multi-level branching dendritic trees + 120 instanced dendritic spines
-    const dendMat = new THREE.MeshPhysicalMaterial({
-      color: 0x5eead4,
-      roughness: 0.25,
-      clearcoat: 0.8,
-      transparent: true,
-      opacity: 0.88
+    // Translucent soft inner nucleus + subtle glow sprite (no flat opaque circle!)
+    const nucleusMat = createFresnelTissueMaterial({
+      rimColor: 0xbae6fd,
+      coreColor: 0x164e63,
+      accentColor: 0xfff0c2,
+      rimPower: 1.6,
+      opacity: 0.75,
+      contourIntensity: 0.0
     });
+    this.shaderMaterials.push(nucleusMat);
+    const nucleus = new THREE.Mesh(attachFoldAttr(new THREE.SphereGeometry(0.068, 24, 18), 0.9), nucleusMat);
+    soma.add(nucleus);
+    const nucGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glow,
+      color: 0xe0f7ff,
+      transparent: true,
+      opacity: 0.55,
+      blending: THREE.AdditiveBlending
+    }));
+    nucGlow.scale.set(0.18, 0.18, 1);
+    soma.add(nucGlow);
 
-    const spinePositions = [];
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const p0 = new THREE.Vector3(-1.18, 0.12, 0);
-      const p1 = new THREE.Vector3(-1.46 - Math.cos(a) * 0.18, 0.12 + Math.sin(a) * 0.34, Math.sin(a * 2) * 0.22);
-      const p2 = new THREE.Vector3(-1.82 - Math.cos(a) * 0.28, 0.12 + Math.sin(a) * 0.68, Math.cos(a * 2) * 0.34);
-      const curve = new THREE.CatmullRomCurve3([p0, p1, p2]);
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.022, 10, false), dendMat));
-
-      // Sub-branch
-      const subCurve = new THREE.CatmullRomCurve3([
-        p1,
-        p1.clone().add(new THREE.Vector3(-0.22, (i % 2 ? 1 : -1) * 0.28, 0.18))
-      ]);
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(subCurve, 12, 0.012, 8, false), dendMat));
-
-      for (let k = 0; k < 20; k++) {
-        const pt = curve.getPoint(0.2 + (k / 20) * 0.78);
-        spinePositions.push(pt);
+    // 5 Primary 3-level Recursive Dendritic Trees radiating smoothly
+    for (let i = 0; i < dendriteConfigs.length; i++) {
+      const dir = dendriteConfigs[i].clone().normalize();
+      const origin = new THREE.Vector3(0, 0.42, 0).addScaledVector(dir, 0.15);
+      const branches = buildRecursiveBranchCurves(origin, dir, 0.28, 3, 0.62, i * 3.1 + 1.4);
+      for (const b of branches) {
+        const radius = b.depth === 3 ? 0.015 : b.depth === 2 ? 0.0095 : 0.005;
+        const tube = attachFoldAttr(new THREE.TubeGeometry(b.curve, 14, radius, 7, false), 0.82);
+        g.add(new THREE.Mesh(tube, glassTissueMat));
       }
     }
 
-    const spineGeo = new THREE.SphereGeometry(0.016, 8, 8);
-    const spineInst = new THREE.InstancedMesh(
-      spineGeo,
-      new THREE.MeshStandardMaterial({ color: 0x99f6e4, emissive: 0x0d9488, emissiveIntensity: 0.6 }),
-      spinePositions.length
-    );
-    const dummy = new THREE.Object3D();
-    spinePositions.forEach((pt, idx) => {
-      dummy.position.copy(pt).add(new THREE.Vector3(Math.sin(idx) * 0.03, Math.cos(idx * 2) * 0.03, Math.sin(idx * 3) * 0.03));
-      dummy.updateMatrix();
-      spineInst.setMatrixAt(idx, dummy.matrix);
-    });
-    g.add(spineInst);
-
-    // Long curved Axon
+    // Curved Descending Axon toward Terminal Boutons
     const axonCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.78, 0.12, 0),
-      new THREE.Vector3(-0.15, 0.04, 0.14),
-      new THREE.Vector3(0.55, -0.04, -0.08),
-      new THREE.Vector3(1.18, 0.06, 0.02)
+      new THREE.Vector3(0, 0.25, 0),
+      new THREE.Vector3(0.025, -0.08, 0.05),
+      new THREE.Vector3(-0.02, -0.45, -0.03),
+      new THREE.Vector3(0, -0.76, 0)
     ]);
-    g.add(new THREE.Mesh(new THREE.TubeGeometry(axonCurve, 64, 0.028, 16, false), dendMat));
+    g.add(new THREE.Mesh(attachFoldAttr(new THREE.TubeGeometry(axonCurve, 44, 0.017, 12, false), 0.86), glassTissueMat));
 
-    // Sculpted layered lipid Myelin Sheaths + Nodes of Ranvier ion channel rings
-    const myelinMat = new THREE.MeshPhysicalMaterial({
-      color: 0xc4b5fd,
-      normalMap,
-      normalScale: new THREE.Vector2(0.35, 0.35),
-      roughness: 0.22,
-      transmission: 0.45,
-      thickness: 0.5,
-      clearcoat: 1.0,
-      transparent: true,
-      opacity: 0.88,
-      envMapIntensity: 1.6
+    // 4 Translucent Smooth Glass Myelin Sheath Segments (no contour stripes)
+    const myelinMat = createFresnelTissueMaterial({
+      rimColor: 0x99f6ff,
+      coreColor: 0x0b2545,
+      accentColor: 0xffe082,
+      rimPower: 1.9,
+      opacity: 0.9,
+      contourIntensity: 0.0
     });
+    this.shaderMaterials.push(myelinMat);
+
     const myelinMeshes = [];
-    for (const tVal of [0.18, 0.38, 0.58, 0.78]) {
+    for (const tVal of [0.16, 0.38, 0.60, 0.82]) {
       const pt = axonCurve.getPoint(tVal);
       const tan = axonCurve.getTangent(tVal);
-      const cuff = new THREE.Mesh(new THREE.CapsuleGeometry(0.072, 0.22, 12, 24), myelinMat);
+      const cuff = new THREE.Mesh(
+        attachFoldAttr(new THREE.CapsuleGeometry(0.044, 0.145, 12, 20), 0.88),
+        myelinMat
+      );
       cuff.position.copy(pt);
       cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tan);
       g.add(cuff);
       myelinMeshes.push(cuff);
-
-      // Ion channel collar at Node of Ranvier
-      const nodeRing = new THREE.Mesh(
-        new THREE.TorusGeometry(0.036, 0.007, 10, 24),
-        new THREE.MeshStandardMaterial({ color: 0x38f2ff, emissive: 0x38f2ff, emissiveIntensity: 1.3 })
-      );
-      const nPt = axonCurve.getPoint(tVal + 0.1);
-      nodeRing.position.copy(nPt);
-      nodeRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), axonCurve.getTangent(tVal + 0.1));
-      g.add(nodeRing);
     }
 
-    // Translucent Synaptic Bouton & Postsynaptic Spine Density
-    const preTerm = new THREE.Mesh(new THREE.SphereGeometry(0.14, 32, 24), membraneMat);
-    preTerm.scale.set(1.25, 0.88, 0.88);
-    preTerm.position.set(1.24, 0.06, 0.02);
-    g.add(preTerm);
+    // Recursive Terminal Arborization with Synaptic Bulbs at bottom
+    const termRoot = new THREE.Vector3(0, -0.76, 0);
+    const termDirs = [
+      new THREE.Vector3(-0.55, -0.75, 0.2),
+      new THREE.Vector3(0.55, -0.75, -0.2),
+      new THREE.Vector3(0.0, -0.85, 0.45),
+      new THREE.Vector3(0.0, -0.85, -0.45)
+    ];
+    for (let i = 0; i < termDirs.length; i++) {
+      const branches = buildRecursiveBranchCurves(termRoot, termDirs[i].normalize(), 0.21, 2, 0.55, i * 2.7 + 5);
+      for (const b of branches) {
+        const radius = b.depth === 2 ? 0.011 : 0.006;
+        g.add(new THREE.Mesh(attachFoldAttr(new THREE.TubeGeometry(b.curve, 12, radius, 7, false), 0.82), glassTissueMat));
+        if (b.depth === 1) {
+          const endPt = b.curve.getPoint(1);
+          const bulb = new THREE.Mesh(attachFoldAttr(new THREE.SphereGeometry(0.02, 12, 10), 0.9), glassTissueMat);
+          bulb.position.copy(endPt);
+          g.add(bulb);
+        }
+      }
+    }
 
-    const postSpine = new THREE.Mesh(
-      new THREE.LatheGeometry([
-        new THREE.Vector2(0.01, -0.18),
-        new THREE.Vector2(0.04, -0.05),
-        new THREE.Vector2(0.16, 0.06),
-        new THREE.Vector2(0.14, 0.14),
-        new THREE.Vector2(0.01, 0.16)
-      ], 28),
-      membraneMat
-    );
-    postSpine.rotation.z = Math.PI / 2;
-    postSpine.position.set(1.58, 0.06, 0.02);
-    g.add(postSpine);
-
-    // Surgical Action Potential ring + pinpoint spark
-    const apRing = new THREE.Mesh(
-      new THREE.TorusGeometry(0.088, 0.012, 12, 32),
-      new THREE.MeshBasicMaterial({ color: 0xfff3b0 })
-    );
-    g.add(apRing);
-
-    const spark = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: getGlowTexture(),
-      color: 0xffffff,
+    // Warm Golden Synaptic Ignition Flare + Fractal Lightning Bolt
+    const ignition = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glow,
+      color: 0xffd166,
       transparent: true,
+      opacity: 0.95,
       blending: THREE.AdditiveBlending
     }));
-    spark.scale.set(0.22, 0.22, 1);
-    g.add(spark);
+    ignition.position.set(0, -0.74, 0);
+    ignition.scale.set(0.32, 0.32, 1);
+    g.add(ignition);
+
+    const boltGeo = new THREE.BufferGeometry();
+    boltGeo.setFromPoints(buildLightningPoints(new THREE.Vector3(0, 0.38, 0), new THREE.Vector3(0, -0.76, 0), 22, 0.055, 1));
+    const boltLine = new THREE.Line(
+      boltGeo,
+      new THREE.LineBasicMaterial({ color: 0xb8f8ff, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending })
+    );
+    g.add(boltLine);
+
+    // 2 Subtle Out-of-Focus Background Starburst Neurons (soft radial glow + fine filaments, no dark circle ring)
+    for (const [bx, by, bz] of [[-1.35, 0.2, -1.5], [1.45, -0.35, -1.6]]) {
+      const bgGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glow,
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.28,
+        blending: THREE.AdditiveBlending
+      }));
+      bgGlow.position.set(bx, by, bz);
+      bgGlow.scale.set(0.65, 0.65, 1);
+      g.add(bgGlow);
+    }
 
     this.stage.add(g);
 
+    let boltTimer = 0;
     this.updater = (t, dt) => {
-      const speed = 0.35 + this.params.myelin * 0.55;
+      const speed = 0.4 + this.params.myelin * 0.6;
       if (this.params.firePulse > 0) {
-        this.params.firePulse += dt * speed * 1.35;
+        this.params.firePulse += dt * speed * 1.4;
         if (this.params.firePulse > 1) this.params.firePulse = 0;
       }
-      const apT = this.params.firePulse > 0 ? this.params.firePulse : (t * speed * 0.42) % 1;
+      const apT = this.params.firePulse > 0 ? this.params.firePulse : (t * speed * 0.38) % 1;
       const pt = axonCurve.getPoint(apT);
-      const tan = axonCurve.getTangent(apT);
-      apRing.position.copy(pt);
-      apRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tan);
-      spark.position.copy(pt);
+      ignition.position.copy(pt);
+      const s = (this.params.firePulse > 0 ? 0.46 : 0.28) + Math.sin(t * 10) * 0.04;
+      ignition.scale.set(s, s, 1);
+
+      boltTimer += dt;
+      if (boltTimer > 0.09) {
+        boltTimer = 0;
+        const pTop = axonCurve.getPoint(Math.max(0, apT - 0.16));
+        const pBot = axonCurve.getPoint(Math.min(1, apT + 0.16));
+        boltGeo.setFromPoints(buildLightningPoints(pTop, pBot, 16, this.params.firePulse > 0 ? 0.09 : 0.045, t * 21));
+      }
 
       for (const cuff of myelinMeshes) {
-        cuff.scale.set(0.65 + this.params.myelin * 0.4, 1, 0.65 + this.params.myelin * 0.4);
+        cuff.scale.set(0.7 + this.params.myelin * 0.35, 1, 0.7 + this.params.myelin * 0.35);
       }
     };
   }
 
-  /* 2. PSYCHOLOGY: Anatomical Limbic System (Hippocampus, Fornix, Amygdala & Papez Fibers) */
-  _buildLimbic() {
+  /* 2. PSYCHOLOGY: Translucent Fresnel Glass Limbic Circuit & Papez Lightning */
+  _buildLimbicHologram() {
     const g = new THREE.Group();
-    const { normalMap } = getCortexTextures();
+    const glow = getGlowTexture();
 
-    const hippoMat = new THREE.MeshPhysicalMaterial({
-      color: 0x7dd3fc,
-      normalMap,
-      normalScale: new THREE.Vector2(0.8, 0.8),
-      roughness: 0.26,
-      transmission: 0.36,
-      thickness: 0.8,
-      clearcoat: 0.9,
-      transparent: true,
+    const limbicMat = createFresnelTissueMaterial({
+      rimColor: 0x67e8f9,
+      coreColor: 0x05142b,
+      accentColor: 0xff8f5a,
+      rimPower: 2.1,
       opacity: 0.9,
-      envMapIntensity: 1.65
+      contourIntensity: 0.28
     });
-
-    const amygMat = new THREE.MeshPhysicalMaterial({
-      color: 0xfb923c,
-      normalMap,
-      normalScale: new THREE.Vector2(0.7, 0.7),
-      emissive: 0x9a3412,
-      emissiveIntensity: 0.6,
-      roughness: 0.3,
-      clearcoat: 0.8
+    const amygMat = createFresnelTissueMaterial({
+      rimColor: 0xff9f5a,
+      coreColor: 0x2a0c05,
+      accentColor: 0xffd166,
+      rimPower: 1.85,
+      opacity: 0.95,
+      contourIntensity: 0.2
     });
+    this.shaderMaterials.push(limbicMat, amygMat);
 
     for (const s of [-1, 1]) {
-      // Sculpted tapering Hippocampus + Fornix arch
       const curve = new THREE.CatmullRomCurve3([
         new THREE.Vector3(s * 0.14, 0.34, 0.25),
         new THREE.Vector3(s * 0.34, 0.56, -0.24),
@@ -369,225 +397,199 @@ export class Chamber3DViewport {
         new THREE.Vector3(s * 0.68, -0.28, 0.36),
         new THREE.Vector3(s * 0.42, -0.34, 0.74)
       ]);
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.095, 20, false), hippoMat));
+      g.add(new THREE.Mesh(attachFoldAttr(new THREE.TubeGeometry(curve, 52, 0.095, 22, false), 0.78), limbicMat));
 
-      // Amygdala almond complex at anterior hippocampal tip
-      const amyg = new THREE.Mesh(new THREE.SphereGeometry(0.155, 28, 24), amygMat);
+      const amyg = new THREE.Mesh(attachFoldAttr(new THREE.SphereGeometry(0.155, 28, 24), 0.85), amygMat);
       amyg.scale.set(0.88, 1.0, 1.18);
       amyg.position.set(s * 0.4, -0.33, 0.82);
       g.add(amyg);
+
+      const coreSpark = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: glow,
+        color: 0xff8f5a,
+        transparent: true,
+        opacity: 0.9,
+        blending: THREE.AdditiveBlending
+      }));
+      coreSpark.scale.set(0.28, 0.28, 1);
+      amyg.add(coreSpark);
     }
 
-    // Translucent sagittal Cingulate Gyrus cortex envelope
-    const cingCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(0, -0.1, 0.85),
-      new THREE.Vector3(0, 0.72, 0.45),
-      new THREE.Vector3(0, 0.78, -0.45),
-      new THREE.Vector3(0, 0.12, -0.82)
-    ]);
-    const cingGeo = new THREE.TubeGeometry(cingCurve, 40, 0.18, 20, false);
-    cingGeo.scale(1.4, 0.75, 1);
-    g.add(new THREE.Mesh(cingGeo, new THREE.MeshPhysicalMaterial({
-      color: 0x38bdf8,
-      roughness: 0.2,
-      transmission: 0.72,
-      thickness: 0.8,
-      transparent: true,
-      opacity: 0.32
-    })));
-
-    // Papez Circuit memory fiber loops
-    const tracers = [];
-    const papezCurve = new THREE.CatmullRomCurve3([
+    // Fine Papez neural circuit fiber
+    const papez = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0.42, -0.32, 0.72),
       new THREE.Vector3(0.7, 0.14, -0.16),
       new THREE.Vector3(0.2, 0.52, -0.2),
       new THREE.Vector3(0, 0.15, 0.35),
-      new THREE.Vector3(0, 0.72, 0.3),
-      new THREE.Vector3(0, 0.45, -0.65),
+      new THREE.Vector3(0, 0.68, 0.28),
+      new THREE.Vector3(0, 0.42, -0.62),
       new THREE.Vector3(0.42, -0.32, 0.72)
     ], true);
     g.add(new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints(papezCurve.getPoints(90)),
-      new THREE.LineBasicMaterial({ color: 0x38f2ff, transparent: true, opacity: 0.35 })
+      new THREE.BufferGeometry().setFromPoints(papez.getPoints(100)),
+      new THREE.LineBasicMaterial({ color: 0x56f0ff, transparent: true, opacity: 0.48, blending: THREE.AdditiveBlending })
     ));
 
-    for (let i = 0; i < 6; i++) {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: getGlowTexture(),
-        color: 0xffe49e,
-        transparent: true,
-        blending: THREE.AdditiveBlending
-      }));
-      sp.scale.set(0.14, 0.14, 1);
-      g.add(sp);
-      tracers.push({ sp, phase: i / 6 });
-    }
+    const boltGeo = new THREE.BufferGeometry();
+    boltGeo.setFromPoints(buildLightningPoints(new THREE.Vector3(-0.4, -0.33, 0.82), new THREE.Vector3(0.4, -0.33, 0.82), 18, 0.05, 1));
+    g.add(new THREE.Line(boltGeo, new THREE.LineBasicMaterial({ color: 0xffc857, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending })));
 
     this.stage.add(g);
 
-    this.updater = (t) => {
+    let bTimer = 0;
+    this.updater = (t, dt) => {
       const ar = this.params.arousal;
-      amygMat.emissiveIntensity = 0.45 + ar * 1.4 + Math.sin(t * (3 + ar * 7)) * 0.25;
-      for (const tr of tracers) {
-        const p = (t * (0.18 + ar * 0.32) + tr.phase) % 1;
-        tr.sp.position.copy(papezCurve.getPoint(p));
+      bTimer += dt;
+      if (bTimer > 0.12) {
+        bTimer = 0;
+        const p1 = papez.getPoint((t * (0.2 + ar * 0.4)) % 1);
+        const p2 = papez.getPoint((t * (0.2 + ar * 0.4) + 0.18) % 1);
+        boltGeo.setFromPoints(buildLightningPoints(p1, p2, 16, 0.04 + ar * 0.06, t * 19));
       }
     };
   }
 
-  /* 3. SUBCONSCIOUS: Layered Cortical-to-Abyssal Depth Cross-Section (NO cartoon cone pyramid!) */
+  /* 3. SUBCONSCIOUS: Fresnel Cortical Crown + Deep Recursive Neural Root Labyrinth (image_4 style) */
   _buildSubcorticalDepth() {
     const g = new THREE.Group();
-    const { normalMap, colorMap } = getCortexTextures();
+    const glow = getGlowTexture();
 
-    // Top 5%: Conscious Cortical Cap slice
-    const capGeo = new THREE.CylinderGeometry(1.15, 1.24, 0.18, 64, 1, false);
-    const cap = new THREE.Mesh(capGeo, new THREE.MeshPhysicalMaterial({
-      color: 0xbae6fd,
-      map: colorMap,
-      normalMap,
-      roughness: 0.28,
-      transmission: 0.45,
-      thickness: 0.7,
-      clearcoat: 0.9,
-      transparent: true,
-      opacity: 0.85
-    }));
-    cap.position.y = 0.56;
-    g.add(cap);
+    const crownMat = createFresnelTissueMaterial({
+      rimColor: 0x7ef5ff,
+      coreColor: 0x05142b,
+      accentColor: 0x818cf8,
+      rimPower: 2.1,
+      opacity: 0.9,
+      contourIntensity: 0.35
+    });
+    this.shaderMaterials.push(crownMat);
 
-    // GLSL Boundary Plane separating Conscious (5%) from Deep Subcortical Vault (95%)
+    // Top 5%: Conscious Cortical Crown Dome
+    const domeGeo = attachFoldAttr(new THREE.SphereGeometry(0.95, 64, 32, 0, Math.PI * 2, 0, Math.PI * 0.38), 0.82);
+    const dome = new THREE.Mesh(domeGeo, crownMat);
+    dome.position.y = 0.06;
+    g.add(dome);
+
+    // Horizontal ripple consciousness boundary
     const boundaryUniforms = { uTime: { value: 0 } };
     const boundaryMat = new THREE.ShaderMaterial({
       uniforms: boundaryUniforms,
       transparent: true,
       side: THREE.DoubleSide,
-      vertexShader: `
-        varying vec2 vUv;
-        uniform float uTime;
-        void main() {
-          vUv = uv;
-          vec3 p = position;
-          float d = length(uv - 0.5);
-          p.y += sin(d * 28.0 - uTime * 2.5) * 0.015;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-        }
-      `,
+      vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
       fragmentShader: `
-        varying vec2 vUv;
-        uniform float uTime;
+        varying vec2 vUv; uniform float uTime;
         void main() {
           float r = length(vUv - 0.5) * 2.0;
           if (r > 1.0) discard;
-          float ring = smoothstep(0.03, 0.0, abs(fract(r * 4.0 - uTime * 0.2) - 0.5));
-          vec3 col = mix(vec3(0.04, 0.22, 0.42), vec3(0.22, 0.92, 1.0), ring * 0.65);
-          float alpha = (1.0 - r * r) * (0.28 + ring * 0.22);
-          gl_FragColor = vec4(col, alpha);
+          float ring = smoothstep(0.025, 0.0, abs(fract(r * 4.5 - uTime * 0.22) - 0.5));
+          vec3 col = mix(vec3(0.04, 0.18, 0.4), vec3(0.35, 0.92, 1.0), ring * 0.75);
+          gl_FragColor = vec4(col, (1.0 - r * r) * (0.22 + ring * 0.35));
         }
       `
     });
-    const boundaryPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.1, 3.1, 48, 48), boundaryMat);
-    boundaryPlane.rotation.x = -Math.PI / 2;
-    boundaryPlane.position.y = 0.36;
-    g.add(boundaryPlane);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(2.8, 2.8), boundaryMat);
+    plane.rotation.x = -Math.PI / 2;
+    plane.position.y = 0.42;
+    g.add(plane);
 
-    // Deep 95% Subcortical Striatal / Thalamic / Pons Neural Root Network
-    const rootMat = new THREE.MeshPhysicalMaterial({
-      color: 0x4f46e5,
-      roughness: 0.28,
-      transmission: 0.42,
-      thickness: 0.9,
-      emissive: 0x1e1b4b,
-      emissiveIntensity: 0.7,
-      transparent: true,
-      opacity: 0.85
+    // Deep 95% Recursive Subconscious Root Filaments descending downward
+    const rootMat = createFresnelTissueMaterial({
+      rimColor: 0x818cf8,
+      coreColor: 0x090826,
+      accentColor: 0xffb454,
+      rimPower: 2.0,
+      opacity: 0.88,
+      contourIntensity: 0.12
     });
+    this.shaderMaterials.push(rootMat);
 
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      const curve = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(Math.cos(a) * 0.82, 0.45, Math.sin(a) * 0.82),
-        new THREE.Vector3(Math.cos(a + 0.3) * 0.52, -0.05, Math.sin(a + 0.3) * 0.52),
-        new THREE.Vector3(Math.cos(a + 0.6) * 0.24, -0.62, Math.sin(a + 0.6) * 0.24),
-        new THREE.Vector3(0, -1.02, 0)
-      ]);
-      g.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.038, 12, false), rootMat));
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const origin = new THREE.Vector3(Math.cos(a) * 0.36, 0.38, Math.sin(a) * 0.36);
+      const dir = new THREE.Vector3(Math.cos(a) * 0.22, -0.92, Math.sin(a) * 0.22).normalize();
+      const branches = buildRecursiveBranchCurves(origin, dir, 0.55, 3, 0.42, i * 2.3 + 4);
+      for (const b of branches) {
+        const rad = b.depth === 3 ? 0.022 : b.depth === 2 ? 0.013 : 0.007;
+        g.add(new THREE.Mesh(attachFoldAttr(new THREE.TubeGeometry(b.curve, 16, rad, 8, false), 0.75), rootMat));
+      }
     }
 
-    // Deep Basal Ganglia / REM pacemaker core
-    const remCore = new THREE.Mesh(
-      new THREE.SphereGeometry(0.24, 32, 24),
-      new THREE.MeshStandardMaterial({ color: 0x818cf8, emissive: 0x4338ca, emissiveIntensity: 1.1, roughness: 0.2 })
-    );
-    remCore.position.y = -0.38;
-    g.add(remCore);
+    const core = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glow,
+      color: 0xffb454,
+      transparent: true,
+      opacity: 0.85,
+      blending: THREE.AdditiveBlending
+    }));
+    core.position.set(0, -0.35, 0);
+    core.scale.set(0.45, 0.45, 1);
+    g.add(core);
 
     this.stage.add(g);
 
     this.updater = (t) => {
       boundaryUniforms.uTime.value = t;
       const dive = this.params.subDive;
-      const targetY = THREE.MathUtils.lerp(0.68, -0.52, dive);
+      const targetY = THREE.MathUtils.lerp(0.65, -0.52, dive);
       this.camera.position.y = THREE.MathUtils.lerp(this.camera.position.y, targetY, 0.08);
-      this.camera.lookAt(0, THREE.MathUtils.lerp(0.05, -0.32, dive), 0);
-      remCore.scale.setScalar(1 + Math.sin(t * 2.2) * 0.06);
+      this.camera.lookAt(0, THREE.MathUtils.lerp(0.05, -0.3, dive), 0);
     };
   }
 
-  /* 4. MANN: Precision Obsidian-Titanium & 24k Gold Antahkarana Astrolabe */
+  /* 4. MANN: Obsidian-Titanium & 24k Gold Astrolabe + Optical Buddhi Crystal */
   _buildAntahkaranaAstrolabe() {
     const g = new THREE.Group();
+    const glow = getGlowTexture();
 
     const goldMat = new THREE.MeshStandardMaterial({
       color: 0xf6c453,
-      metalness: 0.92,
-      roughness: 0.18,
-      envMapIntensity: 1.9
+      metalness: 0.94,
+      roughness: 0.16,
+      envMapIntensity: 2.0
     });
     const titaniumMat = new THREE.MeshStandardMaterial({
-      color: 0x1e293b,
-      metalness: 0.85,
-      roughness: 0.24,
-      envMapIntensity: 1.6
+      color: 0x162033,
+      metalness: 0.88,
+      roughness: 0.22,
+      envMapIntensity: 1.7
     });
 
-    // Manas outer gimbal ring + engraved degree ticks
     const manasGroup = new THREE.Group();
-    manasGroup.add(new THREE.Mesh(new THREE.TorusGeometry(1.18, 0.026, 20, 96), titaniumMat));
-    manasGroup.add(new THREE.Mesh(new THREE.TorusGeometry(1.14, 0.008, 12, 96), goldMat));
+    manasGroup.add(new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.024, 20, 96), titaniumMat));
+    manasGroup.add(new THREE.Mesh(new THREE.TorusGeometry(1.11, 0.008, 12, 96), goldMat));
     for (let i = 0; i < 24; i++) {
       const a = (i / 24) * Math.PI * 2;
       const tick = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.055, 0.012), goldMat);
-      tick.position.set(Math.cos(a) * 1.18, Math.sin(a) * 1.18, 0);
+      tick.position.set(Math.cos(a) * 1.15, Math.sin(a) * 1.15, 0);
       tick.rotation.z = a + Math.PI / 2;
       manasGroup.add(tick);
     }
 
-    // Ahankara inner precision bezel
-    const ahanRing = new THREE.Mesh(new THREE.TorusGeometry(0.86, 0.022, 20, 84), goldMat);
-
-    // Buddhi optical sapphire crystal lens
+    const ahanRing = new THREE.Mesh(new THREE.TorusGeometry(0.84, 0.02, 20, 84), goldMat);
     const buddhiLens = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.46, 0),
+      new THREE.OctahedronGeometry(0.45, 0),
       new THREE.MeshPhysicalMaterial({
         color: 0xe0f2fe,
-        roughness: 0.04,
-        transmission: 0.92,
+        roughness: 0.03,
+        transmission: 0.94,
         thickness: 1.2,
         ior: 1.77,
         clearcoat: 1.0,
-        envMapIntensity: 2.2
+        envMapIntensity: 2.3
       })
     );
 
-    // Chitta luminous memory reservoir core
-    const chittaCore = new THREE.Mesh(
-      new THREE.SphereGeometry(0.16, 32, 24),
-      new THREE.MeshBasicMaterial({ color: 0xfff3d1 })
-    );
+    const chittaStar = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glow,
+      color: 0xffdf80,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending
+    }));
+    chittaStar.scale.set(0.45, 0.45, 1);
 
-    g.add(manasGroup, ahanRing, buddhiLens, chittaCore);
+    g.add(manasGroup, ahanRing, buddhiLens, chittaStar);
     this.stage.add(g);
 
     this.updater = (t) => {
@@ -598,56 +600,48 @@ export class Chamber3DViewport {
       ahanRing.rotation.y = -t * spd * 0.55;
       ahanRing.rotation.z = Math.sin(t * spd) * (0.2 + turb * 0.65);
       buddhiLens.rotation.y = t * 0.35;
-      chittaCore.scale.setScalar(1 + Math.sin(t * 2.4) * (0.03 + turb * 0.06));
     };
   }
 
-  /* 5. UPANISHADS: Pancha Kosha Smooth Optical Glass & Mandala Filigree Shells (NO blocky wireframes!) */
+  /* 5. UPANISHADS: Pancha Kosha Fresnel Translucent Shells + Mandala */
   _buildPanchaKosha() {
     const g = new THREE.Group();
+    const glow = getGlowTexture();
     const colors = [0xfff0c2, 0xc4b5fd, 0x67e8f9, 0x6ee7b7, 0xfdba74];
     const shells = [];
 
     for (let i = 0; i < 5; i++) {
       const r = 0.25 + i * 0.2;
-      const mat = new THREE.MeshPhysicalMaterial({
-        color: colors[i],
-        roughness: 0.08,
-        transmission: 0.88,
-        thickness: 0.45,
-        ior: 1.46,
-        transparent: true,
-        opacity: 0.34 - i * 0.03,
-        clearcoat: 1.0,
-        envMapIntensity: 1.9,
-        side: THREE.DoubleSide
+      const mat = createFresnelTissueMaterial({
+        rimColor: colors[i],
+        coreColor: 0x040d1e,
+        accentColor: 0xffd166,
+        rimPower: 2.3,
+        opacity: 0.55 - i * 0.05,
+        contourIntensity: 0.22
       });
-      const mesh = new THREE.Mesh(new THREE.SphereGeometry(r, 64, 48), mat);
-      // Fine golden latitude rim around each Kosha sheath
-      const rim = new THREE.Mesh(
-        new THREE.TorusGeometry(r, 0.005, 8, 72),
-        new THREE.MeshBasicMaterial({ color: colors[i], transparent: true, opacity: 0.55 })
-      );
-      rim.rotation.x = Math.PI / 2;
-      mesh.add(rim);
+      this.shaderMaterials.push(mat);
+      const mesh = new THREE.Mesh(attachFoldAttr(new THREE.SphereGeometry(r, 64, 48), 0.8), mat);
       g.add(mesh);
       shells.push({ mesh, idx: i });
     }
 
-    // Inner Atman Flame Core
-    const flame = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 32, 24),
-      new THREE.MeshBasicMaterial({ color: 0xfff8dc })
-    );
-    g.add(flame);
+    const atmanStar = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glow,
+      color: 0xfff5cc,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending
+    }));
+    atmanStar.scale.set(0.42, 0.42, 1);
+    g.add(atmanStar);
 
-    // Engraved Mandala base plane
     const mandala = new THREE.Mesh(
       new THREE.PlaneGeometry(2.8, 2.8),
       new THREE.MeshBasicMaterial({
         map: getMandalaTexture(),
         transparent: true,
-        opacity: 0.55,
+        opacity: 0.62,
         side: THREE.DoubleSide,
         blending: THREE.AdditiveBlending,
         depthWrite: false
@@ -662,15 +656,14 @@ export class Chamber3DViewport {
     this.updater = (t) => {
       const spread = this.params.koshaSpread;
       for (const s of shells) {
-        s.mesh.position.y = (s.idx - 2) * spread * 0.25;
+        s.mesh.position.y = (s.idx - 2) * spread * 0.24;
         s.mesh.rotation.y = t * (0.18 + (4 - s.idx) * 0.06);
       }
-      flame.scale.setScalar(1 + Math.sin(t * 3.2) * 0.08);
       mandala.rotation.z = t * 0.08;
     };
   }
 
-  /* 6. QUANTUM: 100x100 Custom GLSL Double-Slit Interference Shader + 13-Protofilament Cryo-EM Microtubule */
+  /* 6. QUANTUM: GLSL Wavefunction Interference + Fresnel Cryo-EM Microtubule */
   _buildQuantum() {
     const g = new THREE.Group();
 
@@ -707,35 +700,41 @@ export class Chamber3DViewport {
         uniform float uCollapse;
         void main() {
           float r = length(vPos);
-          float fade = smoothstep(1.55, 0.9, r);
-          float contour = smoothstep(0.025, 0.0, abs(fract(vAmp * 12.0) - 0.5));
-          vec3 base = mix(vec3(0.12, 0.1, 0.35), vec3(0.22, 0.88, 1.0), clamp(vAmp * 2.8 + 0.5, 0.0, 1.0));
+          float fade = smoothstep(1.55, 0.88, r);
+          float contour = smoothstep(0.024, 0.0, abs(fract(vAmp * 12.0) - 0.5));
+          vec3 base = mix(vec3(0.06, 0.08, 0.24), vec3(0.24, 0.88, 1.0), clamp(vAmp * 2.8 + 0.5, 0.0, 1.0));
           vec3 gold = vec3(1.0, 0.84, 0.42);
-          vec3 col = mix(base, gold, uCollapse * clamp(vAmp * 2.0, 0.0, 1.0)) + vec3(0.3) * contour;
-          gl_FragColor = vec4(col, fade * 0.88);
+          vec3 col = mix(base, gold, uCollapse * clamp(vAmp * 2.0, 0.0, 1.0)) + vec3(0.28) * contour;
+          gl_FragColor = vec4(col, fade * 0.9);
         }
       `
     });
     const wavePlane = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 3.0, 110, 110), waveMat);
     wavePlane.rotation.x = -Math.PI / 2;
-    wavePlane.position.y = -0.58;
+    wavePlane.position.y = -0.64;
     g.add(wavePlane);
 
-    // 13-Protofilament α/β-Tubulin Microtubule Cylinder (Cryo-EM structural realism!)
-    const dimerGeo = new THREE.SphereGeometry(0.036, 12, 10);
-    const totalDimers = 13 * 12;
+    // 13-Protofilament α/β-Tubulin Microtubule positioned cleanly below top HUD
+    const dimerGeo = new THREE.SphereGeometry(0.032, 12, 10);
+    const totalDimers = 13 * 10;
     const mtInst = new THREE.InstancedMesh(
       dimerGeo,
-      new THREE.MeshPhysicalMaterial({ color: 0xa78bfa, roughness: 0.22, metalness: 0.25, clearcoat: 0.8 }),
+      new THREE.MeshPhysicalMaterial({
+        color: 0xa78bfa,
+        roughness: 0.18,
+        metalness: 0.2,
+        clearcoat: 1.0,
+        envMapIntensity: 1.8
+      }),
       totalDimers
     );
     const dummy = new THREE.Object3D();
     let idx = 0;
-    for (let ring = 0; ring < 12; ring++) {
+    for (let ring = 0; ring < 10; ring++) {
       for (let proto = 0; proto < 13; proto++) {
         const angle = (proto / 13) * Math.PI * 2 + ring * 0.12;
-        const y = -0.15 + ring * 0.072;
-        dummy.position.set(Math.cos(angle) * 0.26, y, Math.sin(angle) * 0.26);
+        const y = -0.3 + ring * 0.068;
+        dummy.position.set(Math.cos(angle) * 0.24, y, Math.sin(angle) * 0.24);
         dummy.updateMatrix();
         mtInst.setMatrixAt(idx++, dummy.matrix);
       }
@@ -755,7 +754,7 @@ export class Chamber3DViewport {
     };
   }
 
-  /* 7. PHILOSOPHY: Optical Flint-Glass Dispersive Prism & Mirror-Chrome Möbius Ribbon */
+  /* 7. PHILOSOPHY: Optical Flint-Glass Prism + Chrome Möbius Loop */
   _buildOpticalPrism() {
     const g = new THREE.Group();
 
@@ -773,7 +772,6 @@ export class Chamber3DViewport {
     );
     g.add(prism);
 
-    // Continuous smooth spectral refraction sheets
     const spectrum = [0x38f2ff, 0x818cf8, 0x34d399, 0xffc857];
     for (let i = 0; i < 4; i++) {
       const a = (i - 1.5) * 0.14;
@@ -793,7 +791,6 @@ export class Chamber3DViewport {
       g.add(sheet);
     }
 
-    // Mirror-chrome Torus-Knot Möbius Ribbon
     const mobius = new THREE.Mesh(
       new THREE.TorusKnotGeometry(1.02, 0.028, 140, 20, 2, 3),
       new THREE.MeshStandardMaterial({
@@ -814,7 +811,7 @@ export class Chamber3DViewport {
     };
   }
 
-  /* 8. BRAINWAVES: Real-Time 5-Channel 3D EEG Oscilloscope Ribbons & Cortical Wave Map (ZERO Bubble Sphere!) */
+  /* 8. BRAINWAVES: 5-Channel 3D EEG Oscilloscope Ribbons over Reflective Obsidian Floor */
   _buildEEGObs() {
     const g = new THREE.Group();
     const bandConfigs = {
@@ -826,44 +823,41 @@ export class Chamber3DViewport {
       samadhi: { freq: 0.4, amp: 0.012, speed: 0.7, color: 0xfff3c4 }
     };
 
-    // Dark reflective obsidian glass stage floor
     const floor = new THREE.Mesh(
       new THREE.PlaneGeometry(3.4, 2.2),
       new THREE.MeshPhysicalMaterial({
         color: 0x050a18,
-        roughness: 0.12,
-        metalness: 0.7,
+        roughness: 0.1,
+        metalness: 0.75,
         clearcoat: 1.0,
-        envMapIntensity: 1.4
+        envMapIntensity: 1.5
       })
     );
     floor.rotation.x = -Math.PI / 2;
     floor.position.y = -0.58;
     g.add(floor);
 
-    // 5 Parallel 3D Glowing EEG Channel Traces (smooth Ribbon/Tube strips)
     const traces = [];
     const segs = 96;
     for (let ch = 0; ch < 5; ch++) {
       const zOff = (ch - 2) * 0.34;
       const geo = new THREE.BufferGeometry();
-      const positions = new Float32Array(segs * 3);
-      geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-      const mat = new THREE.LineBasicMaterial({ color: 0x38f2ff, transparent: true, opacity: 0.92 });
-      const line = new THREE.Line(geo, mat);
+      geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(segs * 3), 3));
+      const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0x38f2ff, transparent: true, opacity: 0.94 }));
       g.add(line);
 
-      // Subtle cortical ribbon fill beneath each trace
       const ribGeo = new THREE.PlaneGeometry(2.8, 0.25, segs - 1, 1);
-      const ribMat = new THREE.MeshBasicMaterial({
-        color: 0x38f2ff,
-        transparent: true,
-        opacity: 0.14,
-        side: THREE.DoubleSide,
-        blending: THREE.AdditiveBlending,
-        depthWrite: false
-      });
-      const rib = new THREE.Mesh(ribGeo, ribMat);
+      const rib = new THREE.Mesh(
+        ribGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0x38f2ff,
+          transparent: true,
+          opacity: 0.16,
+          side: THREE.DoubleSide,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        })
+      );
       rib.position.z = zOff;
       g.add(rib);
 
@@ -898,28 +892,27 @@ export class Chamber3DViewport {
     };
   }
 
-  /* 9. CHETNA: Luminous Bindu Singularity & 3,600-Particle Standing-Wave Coherence Field */
+  /* 9. CHETNA: Luminous Bindu Singularity + 3,600-Particle Standing-Wave Coherence Field */
   _buildChetnaBindu() {
     const g = new THREE.Group();
+    const glow = getGlowTexture();
 
-    // Pure radiant Bindu core
     const bindu = new THREE.Mesh(
-      new THREE.SphereGeometry(0.14, 36, 28),
+      new THREE.SphereGeometry(0.11, 32, 24),
       new THREE.MeshBasicMaterial({ color: 0xfffbeb })
     );
     g.add(bindu);
 
     const halo = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: getGlowTexture(),
+      map: glow,
       color: 0xffe49e,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.9,
       blending: THREE.AdditiveBlending
     }));
-    halo.scale.set(0.85, 0.85, 1);
+    halo.scale.set(0.95, 0.95, 1);
     bindu.add(halo);
 
-    // 3,600-particle silky standing-wave coherence disc
     const count = 3600;
     const positions = new Float32Array(count * 3);
     const colors = new Float32Array(count * 3);
@@ -928,7 +921,7 @@ export class Chamber3DViewport {
     for (let i = 0; i < count; i++) {
       const frac = i / count;
       const a = frac * Math.PI * 2 * 34;
-      const r = 0.25 + Math.sqrt(frac) * 1.35;
+      const r = 0.22 + Math.sqrt(frac) * 1.35;
       positions[i * 3] = Math.cos(a) * r;
       positions[i * 3 + 1] = Math.cos(r * 10) * 0.08 * (1 - frac * 0.5);
       positions[i * 3 + 2] = Math.sin(a) * r;
@@ -944,8 +937,8 @@ export class Chamber3DViewport {
     const field = new THREE.Points(
       pGeo,
       new THREE.PointsMaterial({
-        size: 0.022,
-        map: getGlowTexture(),
+        size: 0.02,
+        map: glow,
         vertexColors: true,
         transparent: true,
         opacity: 0.85,
@@ -989,7 +982,15 @@ export class Chamber3DViewport {
     const dt = Math.min(0.05, this.clock.getDelta());
     const t = this.clock.elapsedTime;
 
-    this.velY = THREE.MathUtils.lerp(this.velY, 0.0024, 0.03);
+    for (const mat of this.shaderMaterials) {
+      mat.uniforms.uTime.value = t;
+    }
+    if (this.bokeh) {
+      this.bokeh.material.uniforms.uTime.value = t;
+      this.bokeh.rotation.y += dt * 0.014;
+    }
+
+    this.velY = THREE.MathUtils.lerp(this.velY, 0.0022, 0.03);
     this.rotY += this.velY;
     this.stage.rotation.y = this.rotY;
     this.stage.rotation.x = this.rotX;
