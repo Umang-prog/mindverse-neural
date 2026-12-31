@@ -44,7 +44,7 @@ export const DEPTH_TIERS = [
     id: "phd",
     step: 4,
     badge: "LVL 4",
-    color: "#ffc857",
+    color: "#f4c465",
     title: { en: "PhD / Scientist / Rishi", hi: "स्तर ४ · PhD / वैज्ञानिक / ऋषि" },
     subtitle: { en: "Frontier Mysteries & Non-Duality", hi: "गहन शोध सीमा और अद्वैत तत्व" },
     assumes: {
@@ -57,38 +57,38 @@ export const DEPTH_TIERS = [
 export const UI_COPY = {
   brandName: "MINDVERSE",
   brandSub: {
-    en: "ENTER THE LIVING BRAIN · SCHOOL TO PHD & RISHI",
-    hi: "मस्तिष्क लोक में प्रवेश · गुरुकुल से वैज्ञानिक व ऋषि स्तर तक"
+    en: "CODEX OF MIND · SCHOOL TO PHD & RISHI",
+    hi: "मस्तिष्क ज्ञान-कोश · गुरुकुल से वैज्ञानिक व ऋषि स्तर"
   },
   navTabs: [
-    { id: "brain", icon: "brain", label: { en: "3D Brain", hi: "३D मस्तिष्क" } },
-    { id: "atlas", icon: "atlas", label: { en: "Chamber Map", hi: "कक्ष मानचित्र" } },
-    { id: "bridges", icon: "bridges", label: { en: "Connections", hi: "अंतः-संबंध" } },
-    { id: "lab", icon: "lab", label: { en: "Mind Lab", hi: "मन प्रयोगशाला" } }
+    { id: "brain", label: { en: "Brain Atlas", hi: "मस्तिष्क एटलस" } },
+    { id: "atlas", label: { en: "Chambers", hi: "सभी कक्ष" } },
+    { id: "bridges", label: { en: "Connections", hi: "अंतः-संबंध" } },
+    { id: "lab", label: { en: "Mind Lab", hi: "मन प्रयोगशाला" } }
   ],
   guideSteps: [
     {
       badge: "01 · WHERE YOU ARE",
-      title: { en: "You Are Inside a Living 3D Human Brain", hi: "आप एक जीवंत ३D मानव मस्तिष्क के अंदर हैं" },
+      title: { en: "Sagittal Codex & Depth Descent Into the Brain", hi: "मस्तिष्क अनुप्रस्थ एटलस और गहराई की यात्रा" },
       body: {
-        en: "Rotate & pinch the 3D brain. Every glowing neural pin marks a real brain region paired with a Knowledge Chamber — from physical Neurons & Psychology to Mann, Upanishads, Quantum & Chetna.",
-        hi: "इस ३D मस्तिष्क को घुमाएँ और ज़ूम करें। हर चमकता बिंदु मस्तिष्क के वास्तविक भाग और एक ज्ञान-कक्ष को दर्शाता है — न्यूरॉन से लेकर मन, उपनिषद, क्वांटम और चेतना तक।"
+        en: "Tap any numbered hotspot (01–09) on the anatomical Brain Codex, or scroll down layer-by-layer from outer Neurons & Psychology into Subconscious, Mann, Upanishads, Quantum & Pure Chetna.",
+        hi: "मस्तिष्क एटलस पर किसी भी बिंदु (01–09) को चुनें या नीचे स्क्रॉल करके बाह्य न्यूरॉन व मनोविज्ञान से अवचेतन, मन, उपनिषद, क्वांटम और शुद्ध चेतना की गहराई में उतरें।"
       }
     },
     {
       badge: "02 · WHAT KNOWLEDGE IS ASSUMED",
-      title: { en: "Start at Level 1 (School/Gurukul) — No Prerequisites", hi: "स्तर १ (स्कूल/गुरुकुल) से शुरू करें — कोई पूर्व ज्ञान जरूरी नहीं" },
+      title: { en: "Start at Level 1 (School/Gurukul) — Zero Prerequisites", hi: "स्तर १ (स्कूल/गुरुकुल) से शुरू करें — कोई पूर्व ज्ञान जरूरी नहीं" },
       body: {
-        en: "Every single chamber begins with a crystal-clear story & intuition assuming ZERO science or Sanskrit background. Climb smoothly through 4 levels up to PhD Scientist & Rishi depth. Each card clearly tells you what prior knowledge it assumes.",
-        hi: "हर कक्ष शून्य पृष्ठभूमि मानकर सरल कहानी से शुरू होता है और ४ स्तरों से होते हुए PhD वैज्ञानिक व ऋषि स्तर तक जाता है। हर स्तर पर स्पष्ट लिखा है कि वह क्या पूर्व-ज्ञान मानता है।"
+        en: "Every chamber opens with everyday stories assuming ZERO science or Sanskrit background, then climbs through 4 tiers up to PhD Scientist & Rishi depth. Every level explicitly states what prior knowledge it assumes.",
+        hi: "हर कक्ष शून्य पृष्ठभूमि मानकर सरल उदाहरण से शुरू होता है और ४ स्तरों से होते हुए PhD वैज्ञानिक व ऋषि स्तर तक जाता है। हर स्तर पर पूर्व-अपेक्षा स्पष्ट लिखी है।"
       }
     },
     {
-      badge: "03 · REALISTIC 3D OBJECTS INSIDE",
-      title: { en: "Tap Any Region to Dive Into Its 3D Lab", hi: "किसी भी क्षेत्र पर टैप करें और ३D प्रयोगशाला में प्रवेश करें" },
+      badge: "03 · INTERACTIVE 2D SCIENTIFIC LABS",
+      title: { en: "Editorial Plates + Live Simulators Inside Every Chamber", hi: "हर कक्ष में विशेष कला-चित्र और लाइव वैज्ञानिक प्रयोगशाला" },
       body: {
-        en: "When you tap a brain node (or pick a chamber in Chamber Map), the camera flies inside that region to reveal an interactive 3D object — a firing neuron, subconscious iceberg, Pancha Kosha shells, quantum wave, or Sahasrara Bindu.",
-        hi: "किसी भी बिंदु पर टैप करने पर कैमरा मस्तिष्क के भीतर उड़ान भरता है और आपको विषय से जुड़ा ३D मॉडल मिलता है — सक्रिय न्यूरॉन, अवचेतन हिमशैल, पंचकोश या क्वांटम तरंग।"
+        en: "Inside each chamber you get a bespoke anatomical/scientific illustration plus an interactive 2D simulator (Action Potential oscilloscope, Double-Slit quantum collapse, EEG wave tuner, Pancha Kosha layers, and Sākṣī field).",
+        hi: "हर कक्ष में सूक्ष्म चित्रों के साथ एक जीवंत प्रयोगशाला है—एक्शन पोटेंशियल ग्राफ, डबल-स्लिट क्वांटम संकुचन, EEG तरंग यंत्र, पंचकोश परतें और साक्षी क्षेत्र।"
       }
     }
   ]

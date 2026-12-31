@@ -4,8 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <title>MindVerse — Enter the Brain · School to PhD &amp; Rishi</title>
-  <meta name="description" content="MindVerse: Cinematic 3D Enter-the-Brain Android & Web Knowledge Platform spanning Neuroscience, Psychology, Subconscious Mind, Mann, Upanishads, Quantum & Chetna from School/Gurukul to PhD/Rishi." />
-  <meta name="theme-color" content="#04070f" />
+  <meta name="description" content="MindVerse: Obsidian Editorial & Da Vinci Anatomical Codex Enter-the-Brain Android & Web Knowledge Platform from School/Gurukul to PhD/Scientist/Rishi." />
+  <meta name="theme-color" content="#05070c" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -19,22 +19,21 @@
     <!-- TOP HEADER HUD -->
     <header class="mv-header">
       <div class="mv-brand">
-        <div class="mv-brand-orb" aria-hidden="true"></div>
+        <div class="mv-brand-mark" aria-hidden="true">◎</div>
         <div class="mv-brand-copy">
           <h1 class="mv-brand-title">MINDVERSE</h1>
-          <p id="mv-brand-sub" class="mv-brand-sub">ENTER THE BRAIN · SCHOOL TO PHD &amp; RISHI</p>
+          <p id="mv-brand-sub" class="mv-brand-sub">CODEX OF MIND · SCHOOL TO PHD &amp; RISHI</p>
         </div>
       </div>
 
       <div class="mv-hdr-actions">
+        <button id="btn-theme" type="button" class="mv-icon-btn" aria-label="Toggle Obsidian / Swiss Paper Theme" title="Toggle Dark Codex / Light Paper Mode">
+          ◐
+        </button>
         <button id="btn-lang" type="button" class="mv-pill-btn" title="Switch Language (Dual / English / Hindi)">
           <span id="lang-label">EN + हि</span>
         </button>
-        <button id="btn-motion" type="button" class="mv-icon-btn" aria-label="Pause background motion" title="Pause or Play 3D Motion">
-          <svg id="motion-icon-pause" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
-          <svg id="motion-icon-play" class="hidden" width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
-        </button>
-        <button id="btn-guide" type="button" class="mv-icon-btn mv-guide-trigger" aria-label="How MindVerse Works" title="Guide: Where am I &amp; How Levels Work">
+        <button id="btn-guide" type="button" class="mv-icon-btn mv-guide-trigger" aria-label="How MindVerse Works" title="Guide: Where am I &amp; What is assumed">
           <span>?</span>
         </button>
       </div>
@@ -42,55 +41,73 @@
 
     <!-- MAIN CONTENT STAGE -->
     <main id="mv-main" class="mv-main">
-      <!-- TAB 1: 3D ENTER THE BRAIN -->
-      <section id="view-brain" class="mv-view mv-view-brain" aria-label="3D Brain Explorer">
-        <div class="brain-stage-wrap">
-          <canvas id="brain-canvas" class="brain-canvas" aria-label="Interactive 3D Human Brain"></canvas>
-          <div id="brain-pins-layer" class="brain-pins-layer" aria-label="Brain Region Chambers"></div>
-
-          <!-- TOP CLARITY BANNER (Explains immediately what you are looking at & level assumed) -->
-          <div class="brain-clarity-hud">
-            <div class="clarity-chip">
-              <span class="clarity-dot" aria-hidden="true"></span>
-              <span id="brain-hud-text">Tap any numbered region (01–09) or bottom chamber · Drag to rotate</span>
-            </div>
-            <div class="depth-mini-bar" role="group" aria-label="Global Starting Level">
+      <!-- TAB 1: ENTER THE BRAIN (SAGITTAL CODEX ATLAS + DEPTH DESCENT) -->
+      <section id="view-brain" class="mv-view mv-scroll-panel" aria-label="Enter the Brain Atlas">
+        <div class="atlas-home-col">
+          <!-- LEVEL & CLARITY BAR -->
+          <div class="home-clarity-strip">
+            <div class="depth-mini-bar" role="group" aria-label="Choose Starting Level">
               <button type="button" class="depth-mini-btn" data-global-depth="school">1·School</button>
               <button type="button" class="depth-mini-btn" data-global-depth="college">2·College</button>
               <button type="button" class="depth-mini-btn" data-global-depth="master">3·Master</button>
               <button type="button" class="depth-mini-btn" data-global-depth="phd">4·PhD/Rishi</button>
             </div>
+            <div id="brain-dock-hint" class="home-assumes-chip">
+              Level 1 (School/Gurukul) — Zero prior science or Sanskrit assumed
+            </div>
           </div>
 
-          <!-- BOTTOM QUICK CHAMBER DOCK (Accessible one-tap dive strip) -->
-          <div class="brain-bottom-dock">
-            <div id="brain-dock-hint" class="dock-assumes-line">
-              Level 1 (School/Gurukul): Assumes ZERO prior science — pure clarity &amp; stories
+          <!-- INTERACTIVE SAGITTAL BRAIN CROSS-SECTION HERO PLATE -->
+          <div class="sagittal-hero-card">
+            <div class="sagittal-meta-bar">
+              <span class="chamber-eyebrow">FIG. 01 · SAGITTAL NEURAL CODEX</span>
+              <span class="sagittal-hint" id="brain-hud-text">Tap 01–09 to enter chamber</span>
             </div>
-            <div id="chamber-quick-strip" class="chamber-quick-strip" role="list"></div>
+
+            <div class="sagittal-stage" id="sagittal-stage">
+              <img src="./assets/art/hero-brain.webp" alt="Anatomical Sagittal Brain Cross-Section" class="sagittal-img" />
+              <div id="sagittal-hotspots" class="sagittal-hotspots" aria-label="Anatomical Brain Regions"></div>
+            </div>
+
+            <!-- ACTIVE HOTSPOT CALLOUT -->
+            <div class="sagittal-callout" id="sagittal-callout">
+              <div>
+                <div id="callout-region" class="chamber-eyebrow">01 · PREFRONTAL CORTEX</div>
+                <div id="callout-title" class="callout-title">Neuroscience &amp; Living Wiring</div>
+              </div>
+              <button type="button" id="callout-enter-btn" class="mv-pill-btn callout-cta">Enter →</button>
+            </div>
           </div>
+
+          <!-- DEPTH DESCENT JOURNEY (LAYER BY LAYER INTO THE MIND) -->
+          <div class="descent-header">
+            <span class="chamber-eyebrow">DEPTH DESCENT · OUTER CORTEX TO PURE CHETNA</span>
+            <h2 id="descent-heading">Descend Layer by Layer Into the Brain</h2>
+          </div>
+
+          <div id="depth-descent-list" class="depth-descent-list"></div>
         </div>
       </section>
 
-      <!-- TAB 2: CHAMBER ATLAS (STRUCTURED MAP) -->
+      <!-- TAB 2: CHAMBER MAP -->
       <section id="view-atlas" class="mv-view mv-scroll-panel hidden" aria-label="Chamber Map" tabindex="-1"></section>
 
-      <!-- TAB 3: NEURAL CONNECTIONS (SYNAPTIC GRAPH) -->
+      <!-- TAB 3: CONNECTIONS (SYNAPTIC BRIDGE GRAPH) -->
       <section id="view-bridges" class="mv-view mv-scroll-panel hidden" aria-label="Neural Connections" tabindex="-1"></section>
 
-      <!-- TAB 4: MIND LAB (COGNITIVE & BREATH/WAVE SIMULATORS) -->
+      <!-- TAB 4: MIND LAB (COGNITIVE & BREATH SIMULATORS) -->
       <section id="view-lab" class="mv-view mv-scroll-panel hidden" aria-label="Mind Lab" tabindex="-1"></section>
     </main>
 
     <!-- BOTTOM NAVIGATION BAR -->
     <nav class="mv-bottom-nav" role="tablist" aria-label="Primary Navigation">
       <button type="button" role="tab" class="mv-nav-btn" data-nav="brain" aria-selected="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9.5 3a4.5 4.5 0 0 0-4.4 5.4A4 4 0 0 0 4 15.5 4.5 4.5 0 0 0 8.5 20h1V3Z"/><path d="M14.5 3a4.5 4.5 0 0 1 4.4 5.4A4 4 0 0 1 20 15.5 4.5 4.5 0 0 1 15.5 20h-1V3Z"/></svg>
-        <span data-nav-label="brain">3D Brain</span>
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
+        <span data-nav-label="brain">Brain Atlas</span>
       </button>
       <button type="button" role="tab" class="mv-nav-btn" data-nav="atlas" aria-selected="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-        <span data-nav-label="atlas">Chamber Map</span>
+        <span data-nav-label="atlas">Chambers</span>
       </button>
       <button type="button" role="tab" class="mv-nav-btn" data-nav="bridges" aria-selected="false">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.3 11 16.7 7M7.3 13l9.4 4"/></svg>
@@ -103,12 +120,12 @@
     </nav>
   </div>
 
-  <!-- FULL-SCREEN CHAMBER DIVE WORKSPACE (3D Object + School-to-PhD Reader) -->
+  <!-- FULL-SCREEN CHAMBER WORKSPACE (Art Plate + 2D Simulator + School-to-PhD Reader) -->
   <section id="chamber-overlay" class="chamber-overlay hidden" aria-label="Brain Chamber Workspace" tabindex="-1">
     <header class="chamber-topbar">
       <button id="chamber-back-btn" type="button" class="mv-pill-btn">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
-        <span id="chamber-back-label">Exit to Brain</span>
+        <span id="chamber-back-label">Back to Atlas</span>
       </button>
       <div id="chamber-compass" class="chamber-compass"></div>
       <button id="chamber-tts-btn" type="button" class="mv-pill-btn" aria-pressed="false">
@@ -117,25 +134,24 @@
     </header>
 
     <div id="chamber-scroll" class="chamber-scroll">
-      <!-- 3D REALISTIC CONTENT-WISE OBJECT STAGE -->
-      <div id="chamber-3d-card" class="chamber-3d-card">
-        <canvas id="chamber-canvas" class="chamber-canvas" aria-label="Interactive 3D Chamber Object"></canvas>
-        <div class="chamber-3d-hud">
-          <div>
-            <div id="chamber-region-eyebrow" class="chamber-eyebrow"></div>
-            <div id="chamber-object-title" class="chamber-obj-title"></div>
-          </div>
-          <button id="chamber-expand-3d" type="button" class="mv-mini-chip">⤢ Expand 3D</button>
+      <!-- EDITORIAL ART PLATE -->
+      <div class="chamber-art-plate">
+        <img id="chamber-art-img" src="" alt="" class="chamber-art-img" />
+        <div class="chamber-art-scrim" aria-hidden="true"></div>
+        <div class="chamber-art-caption">
+          <div id="chamber-region-eyebrow" class="chamber-eyebrow"></div>
+          <div id="chamber-object-title" class="chamber-obj-title"></div>
         </div>
-        <div id="chamber-lab-controls" class="chamber-lab-controls"></div>
       </div>
 
-      <!-- CHAMBER HEADER + 4-STEP SCHOOL TO PHD/RISHI LADDER -->
       <div class="chamber-body-col">
         <div class="chamber-hero-meta">
-          <h2 id="chamber-title" class="chamber-title"></h2>
+          <h2 id="chamber-title" class="chamber-title" tabindex="-1"></h2>
           <p id="chamber-essence" class="chamber-essence"></p>
         </div>
+
+        <!-- LIVE 2D INTERACTIVE SCIENTIFIC SIMULATOR -->
+        <div id="chamber-sim-mount" class="mv-plate chamber-sim-card"></div>
 
         <!-- 4-TIER DEPTH LADDER -->
         <div class="depth-ladder" id="chamber-depth-ladder" role="tablist" aria-label="Knowledge Depth Level"></div>
@@ -149,7 +165,7 @@
     </div>
   </section>
 
-  <!-- NATIVE MODAL DIALOG: ONBOARDING GUIDE ("WHERE AM I & WHAT KNOWLEDGE IS ASSUMED") -->
+  <!-- NATIVE MODAL DIALOG: ONBOARDING GUIDE -->
   <dialog id="guide-dialog" class="mv-dialog" closedby="any" aria-labelledby="guide-dialog-title">
     <div class="mv-dialog-inner">
       <div class="mv-dialog-hdr">
@@ -163,7 +179,7 @@
       </div>
       <div id="guide-steps-body" class="guide-steps-body"></div>
       <form method="dialog" class="mv-dialog-footer">
-        <button type="submit" class="mv-cta-btn">Enter the Brain →</button>
+        <button type="submit" class="mv-cta-btn">Enter the Brain Atlas →</button>
       </form>
     </div>
   </dialog>

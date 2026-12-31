@@ -1,18 +1,53 @@
 import { CHAMBERS, getChamberById } from "../data/chambers.js";
 import { DEPTH_TIERS, UI_COPY } from "../data/ui-strings.js";
-import { BrainHub3D } from "../three/brain-hub.js";
-import { Chamber3DViewport } from "../three/chamber-scenes.js";
+import { mountChamberSimulator } from "../simulators/chamber-simulators.js";
 import { escapeHtml, renderConnectionsView, renderMindLabView, stopLabTimers } from "./neural-map.js";
 
-const STORAGE_KEY = "mindverse_state_v1";
+const STORAGE_KEY = "mindverse_codex_v2";
+
+const SAGITTAL_HOTSPOTS = [
+  { id: "neuroscience", x: "27%", y: "43%" },
+  { id: "philosophy", x: "33%", y: "27%" },
+  { id: "mann", x: "39%", y: "38%" },
+  { id: "psychology", x: "48%", y: "51%" },
+  { id: "subconscious", x: "52%", y: "68%" },
+  { id: "chetna", x: "49%", y: "19%" },
+  { id: "upanishads", x: "60%", y: "28%" },
+  { id: "quantum", x: "72%", y: "44%" },
+  { id: "brainwaves", x: "65%", y: "67%" }
+];
+
+const DESCENT_LAYERS = [
+  {
+    depthTag: { en: "LAYER 01 · 0–15 mm · OUTER CORTEX", hi: "परत ०१ · बाह्य कॉर्टेक्स (जीवंत तार-जाल)" },
+    ids: ["neuroscience"]
+  },
+  {
+    depthTag: { en: "LAYER 02 · 20–45 mm · COGNITION & RHYTHM", hi: "परत ०२ · संज्ञान, भावना एवं तरंगें" },
+    ids: ["psychology", "brainwaves"]
+  },
+  {
+    depthTag: { en: "LAYER 03 · 50–75 mm · THE HIDDEN 95%", hi: "परत ०३ · गहन अवचेतन और स्वप्न-लोक" },
+    ids: ["subconscious"]
+  },
+  {
+    depthTag: { en: "LAYER 04 · 80 mm · MANN & UPANISHADIC KOSHAS", hi: "परत ०४ · मन (अंतःकरण) और उपनिषद कोश" },
+    ids: ["mann", "upanishads"]
+  },
+  {
+    depthTag: { en: "LAYER 05 · CORE · QUANTUM, PHILOSOPHY & CHETNA", hi: "परत ०५ · क्वांटम, दर्शन एवं शुद्ध चेतना" },
+    ids: ["quantum", "philosophy", "chetna"]
+  }
+];
 
 export function initMindVerseApp() {
   const state = {
     tab: "brain",
-    lang: "dual", // "dual" | "en" | "hi"
-    depth: "school", // Default Level 1 (School/Gurukul) so beginners immediately feel welcome
+    lang: "dual",
+    theme: "obsidian", // "obsidian" | "paper"
+    depth: "school",
+    selectedHotspot: "neuroscience",
     activeChamberId: null,
-    motionPaused: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
     mastered: new Set(),
     seenGuide: false
   };
@@ -20,6 +55,7 @@ export function initMindVerseApp() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
     if (saved.lang) state.lang = saved.lang;
+    if (saved.theme) state.theme = saved.theme;
     if (saved.depth) state.depth = saved.depth;
     if (Array.isArray(saved.mastered)) saved.mastered.forEach((k) => state.mastered.add(k));
     if (saved.seenGuide) state.seenGuide = true;
@@ -31,12 +67,19 @@ export function initMindVerseApp() {
         STORAGE_KEY,
         JSON.stringify({
           lang: state.lang,
+          theme: state.theme,
           depth: state.depth,
           mastered: [...state.mastered],
           seenGuide: state.seenGuide
         })
       );
     } catch {}
+  }
+
+  function applyTheme() {
+    document.documentElement.dataset.theme = state.theme === "paper" ? "paper" : "obsidian";
+    const themeBtn = document.getElementById("btn-theme");
+    if (themeBtn) themeBtn.textContent = state.theme === "paper" ? "☾" : "◐";
   }
 
   function t(obj) {
@@ -55,83 +98,13 @@ export function initMindVerseApp() {
     return `<p>${escapeHtml(obj.en)}</p><p lang="hi" class="hi-para">${escapeHtml(obj.hi)}</p>`;
   }
 
-  const shellEl = document.getElementById("mv-shell");
-  const brainCanvas = document.getElementById("brain-canvas");
-  const pinsLayer = document.getElementById("brain-pins-layer");
-  const quickStrip = document.getElementById("chamber-quick-strip");
   const chamberOverlay = document.getElementById("chamber-overlay");
-  const chamberCanvas = document.getElementById("chamber-canvas");
-  const chamber3dCard = document.getElementById("chamber-3d-card");
   const guideDialog = document.getElementById("guide-dialog");
-
-  // Create Floating Optical Reticle Pins (01..09) — clean, unobstructed 3D brain view
-  const pinButtons = new Map();
-  for (const ch of CHAMBERS) {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "brain-pin-btn";
-    btn.setAttribute("aria-label", `${ch.shortPin.en} (${ch.regionName.en})`);
-    const numStr = String(ch.order).padStart(2, "0");
-    btn.innerHTML = `<span class="brain-pin-dot" style="background:${ch.themeColor};box-shadow:0 0 6px ${ch.themeColor};"></span><span>${numStr}</span>`;
-    btn.addEventListener("click", () => diveIntoChamber(ch.id, true));
-    pinsLayer.appendChild(btn);
-    pinButtons.set(ch.id, btn);
-  }
-
-  // Initialize 3D Engines
-  const brainHub = new BrainHub3D(brainCanvas, {
-    onSelectRegion: (id) => diveIntoChamber(id, true),
-    onPinProject: (items) => {
-      const w = brainCanvas.clientWidth || 390;
-      const h = brainCanvas.clientHeight || 680;
-      const placed = [];
-
-      const sorted = [...items].sort((a, b) => b.frontness - a.frontness);
-
-      for (const item of sorted) {
-        const el = pinButtons.get(item.id);
-        if (!el) continue;
-        if (!item.visible) {
-          el.style.opacity = "0";
-          el.style.pointerEvents = "none";
-          continue;
-        }
-        let px = Math.max(36, Math.min(w - 36, item.x));
-        let py = Math.max(98, Math.min(h - 114, item.y));
-
-        for (const prev of placed) {
-          const dx = px - prev.x;
-          const dy = py - prev.y;
-          if (Math.hypot(dx, dy) < 34) {
-            py = dy >= 0 ? prev.y + 34 : prev.y - 34;
-            py = Math.max(98, Math.min(h - 114, py));
-          }
-        }
-        placed.push({ x: px, y: py });
-
-        el.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0) translate(-50%, -50%) scale(${item.frontness > 0.65 ? 1 : 0.85})`;
-        el.style.opacity = String(item.frontness);
-        el.style.pointerEvents = item.frontness > 0.3 ? "auto" : "none";
-        el.style.zIndex = item.frontness > 0.7 ? "5" : "2";
-      }
-    }
-  });
-
-  const chamber3d = new Chamber3DViewport(chamberCanvas);
-  chamber3d.setPaused(true);
-
-  function syncMotion() {
-    const reading = !chamberOverlay.classList.contains("hidden");
-    shellEl.classList.toggle("is-paused", state.motionPaused);
-    brainHub.setPaused(state.motionPaused || state.tab !== "brain" || reading);
-    chamber3d.setPaused(state.motionPaused || !reading);
-
-    document.getElementById("motion-icon-pause").classList.toggle("hidden", state.motionPaused);
-    document.getElementById("motion-icon-play").classList.toggle("hidden", !state.motionPaused);
-  }
+  let cleanupSim = null;
 
   function runViewTransition(updateFn, focusSelector) {
-    if (!document.startViewTransition || state.motionPaused) {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!document.startViewTransition || reduced) {
       updateFn();
       if (focusSelector) document.querySelector(focusSelector)?.focus?.({ preventScroll: true });
       return;
@@ -142,19 +115,77 @@ export function initMindVerseApp() {
     });
   }
 
+  function renderSagittalAtlas() {
+    const host = document.getElementById("sagittal-hotspots");
+    host.innerHTML = SAGITTAL_HOTSPOTS.map((hs) => {
+      const ch = getChamberById(hs.id);
+      const active = hs.id === state.selectedHotspot;
+      return `
+        <button type="button"
+          class="hotspot-pin ${active ? "is-active" : ""}"
+          data-hotspot-id="${ch.id}"
+          style="left:${hs.x};top:${hs.y};--pin-color:${ch.themeColor};"
+          aria-label="${escapeHtml(ch.title.en)}">
+          ${String(ch.order).padStart(2, "0")}
+        </button>
+      `;
+    }).join("");
+
+    host.querySelectorAll("[data-hotspot-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.hotspotId;
+        if (state.selectedHotspot === id) {
+          openChamber(id);
+        } else {
+          state.selectedHotspot = id;
+          renderSagittalAtlas();
+        }
+      });
+    });
+
+    const activeCh = getChamberById(state.selectedHotspot);
+    document.getElementById("callout-region").textContent =
+      `${String(activeCh.order).padStart(2, "0")} · ${t(activeCh.regionName)}`;
+    document.getElementById("callout-title").textContent = t(activeCh.title);
+  }
+
+  function renderDepthDescent() {
+    const listEl = document.getElementById("depth-descent-list");
+    listEl.innerHTML = DESCENT_LAYERS.map((layer) => `
+      <div class="descent-layer-group">
+        <div class="descent-depth-tag">${escapeHtml(t(layer.depthTag))}</div>
+        ${layer.ids.map((id) => {
+          const ch = getChamberById(id);
+          const dots = DEPTH_TIERS.map((d) =>
+            `<span class="mastery-dot ${state.mastered.has(`${ch.id}:${d.id}`) ? "done" : ""}"></span>`
+          ).join("");
+          return `
+            <button type="button" class="descent-card" data-open-chamber="${ch.id}">
+              <img src="./assets/art/${ch.id}.webp" alt="" class="descent-thumb" loading="lazy" />
+              <div class="descent-card-body">
+                <div class="atlas-card-top">
+                  <span class="atlas-badge" style="color:${ch.themeColor};">${String(ch.order).padStart(2, "0")} · ${escapeHtml(state.lang === "hi" ? ch.regionName.hi : ch.regionName.en)}</span>
+                  <span class="mastery-dots">${dots}</span>
+                </div>
+                <h3>${escapeHtml(t(ch.title))}</h3>
+                <p>${escapeHtml(t(ch.essence))}</p>
+              </div>
+            </button>
+          `;
+        }).join("")}
+      </div>
+    `).join("");
+
+    listEl.querySelectorAll("[data-open-chamber]").forEach((btn) => {
+      btn.addEventListener("click", () => openChamber(btn.dataset.openChamber));
+    });
+  }
+
   function renderHeaderAndHud() {
     const langLabels = { dual: "EN + हि", en: "English", hi: "हिन्दी" };
     document.getElementById("lang-label").textContent = langLabels[state.lang] || "EN + हि";
     document.getElementById("mv-brand-sub").textContent =
       state.lang === "hi" ? UI_COPY.brandSub.hi : UI_COPY.brandSub.en;
-
-    for (const ch of CHAMBERS) {
-      const btn = pinButtons.get(ch.id);
-      if (btn) {
-        const label = state.lang === "hi" ? ch.shortPin.hi : ch.shortPin.en;
-        btn.setAttribute("title", `${ch.order}. ${label}`);
-      }
-    }
 
     document.querySelectorAll("[data-global-depth]").forEach((b) => {
       b.classList.toggle("is-active", b.dataset.globalDepth === state.depth);
@@ -164,22 +195,16 @@ export function initMindVerseApp() {
     document.getElementById("brain-dock-hint").textContent =
       `${t(tier.title)} — ${t(tier.assumes)}`;
 
-    quickStrip.innerHTML = CHAMBERS.map((ch) => `
-      <button type="button" class="quick-chamber-pill" data-quick-open="${ch.id}">
-        <span style="font-family:var(--font-mono);color:${ch.themeColor};font-size:0.68rem;">${String(ch.order).padStart(2, "0")}</span>
-        <span>${escapeHtml(state.lang === "hi" ? ch.shortPin.hi : ch.shortPin.en)}</span>
-      </button>
-    `).join("");
+    document.getElementById("descent-heading").textContent =
+      state.lang === "hi" ? "मस्तिष्क की परतों में क्रमशः उतरें" : "Descend Layer by Layer Into the Brain";
 
-    quickStrip.querySelectorAll("[data-quick-open]").forEach((b) => {
-      b.addEventListener("click", () => diveIntoChamber(b.dataset.quickOpen, true));
-    });
-
-    // Bottom nav labels
     UI_COPY.navTabs.forEach((nt) => {
       const span = document.querySelector(`[data-nav-label="${nt.id}"]`);
       if (span) span.textContent = state.lang === "hi" ? nt.label.hi : nt.label.en;
     });
+
+    renderSagittalAtlas();
+    renderDepthDescent();
   }
 
   function renderAtlasView() {
@@ -219,8 +244,8 @@ export function initMindVerseApp() {
               return `
                 <button type="button" class="atlas-card" data-atlas-open="${ch.id}">
                   <div class="atlas-card-top">
-                    <span class="atlas-badge" style="color:${ch.themeColor};">${escapeHtml(ch.badgeIcon)} Chamber ${ch.order} · ${escapeHtml(state.lang === "hi" ? ch.regionName.hi : ch.regionName.en)}</span>
-                    <span class="mastery-dots" title="Mastered Levels">${dots}</span>
+                    <span class="atlas-badge" style="color:${ch.themeColor};">${String(ch.order).padStart(2, "0")} · ${escapeHtml(state.lang === "hi" ? ch.regionName.hi : ch.regionName.en)}</span>
+                    <span class="mastery-dots">${dots}</span>
                   </div>
                   <h3>${escapeHtml(t(ch.title))}</h3>
                   <p>${escapeHtml(t(ch.essence))}</p>
@@ -234,7 +259,7 @@ export function initMindVerseApp() {
     `;
 
     el.querySelectorAll("[data-atlas-open]").forEach((btn) => {
-      btn.addEventListener("click", () => diveIntoChamber(btn.dataset.atlasOpen, false));
+      btn.addEventListener("click", () => openChamber(btn.dataset.atlasOpen));
     });
   }
 
@@ -255,56 +280,43 @@ export function initMindVerseApp() {
       if (nextTab === "bridges") {
         renderConnectionsView(document.getElementById("view-bridges"), state, {
           t,
-          onOpenChamber: (id) => diveIntoChamber(id, false)
+          onOpenChamber: (id) => openChamber(id)
         });
       }
       if (nextTab === "lab") {
         renderMindLabView(document.getElementById("view-lab"), state, {
-          onOpenChamber: (id) => diveIntoChamber(id, false)
+          onOpenChamber: (id) => openChamber(id)
         });
       }
-      syncMotion();
-      if (nextTab === "brain") brainHub.resize();
     }, nextTab === "brain" ? null : `#view-${nextTab} h2`);
   }
 
-  function diveIntoChamber(chamberId, animateBrainDive) {
+  function openChamber(chamberId) {
     const ch = getChamberById(chamberId);
     try {
       window.Capacitor?.Plugins?.Haptics?.impact?.({ style: "LIGHT" });
     } catch {}
 
-    const openNow = () => {
-      state.activeChamberId = ch.id;
-      runViewTransition(() => {
-        chamberOverlay.classList.remove("hidden");
-        chamber3d.setChamber(ch.id);
-        chamber3d.resize();
-        renderChamberWorkspace();
-        syncMotion();
-        document.getElementById("chamber-scroll").scrollTop = 0;
-      }, "#chamber-title");
-    };
+    state.activeChamberId = ch.id;
+    state.selectedHotspot = ch.id;
 
-    if (animateBrainDive && state.tab === "brain" && !state.motionPaused) {
-      brainHub.setActiveRegion(ch.id);
-      brainHub.diveIntoRegion(ch.id, () => {
-        openNow();
-        brainHub.resetCamera();
-      });
-    } else {
-      openNow();
-    }
+    runViewTransition(() => {
+      chamberOverlay.classList.remove("hidden");
+      renderChamberWorkspace();
+      document.getElementById("chamber-scroll").scrollTop = 0;
+    }, "#chamber-title");
   }
 
   function closeChamber() {
     window.speechSynthesis?.cancel?.();
     document.getElementById("chamber-tts-btn").setAttribute("aria-pressed", "false");
+    cleanupSim?.();
+    cleanupSim = null;
+
     runViewTransition(() => {
       state.activeChamberId = null;
       chamberOverlay.classList.add("hidden");
-      chamber3dCard.classList.remove("is-expanded");
-      syncMotion();
+      renderHeaderAndHud();
       if (state.tab === "atlas") renderAtlasView();
     });
   }
@@ -316,54 +328,22 @@ export function initMindVerseApp() {
 
     document.getElementById("chamber-compass").textContent =
       `CHAMBER ${ch.order}/9 · ${tierMeta.badge}`;
+    document.getElementById("chamber-art-img").src = `./assets/art/${ch.id}.webp`;
+    document.getElementById("chamber-art-img").alt = ch.title.en;
     document.getElementById("chamber-region-eyebrow").textContent =
-      `${ch.badgeIcon} ${t(ch.regionName)}`;
+      `${String(ch.order).padStart(2, "0")} · ${t(ch.regionName)}`;
     document.getElementById("chamber-object-title").textContent = t(ch.objectTitle);
     document.getElementById("chamber-title").textContent = t(ch.title);
     document.getElementById("chamber-essence").textContent = t(ch.essence);
     document.getElementById("chamber-back-label").textContent =
-      state.lang === "hi" ? "मस्तिष्क में लौटें" : "Exit to Brain";
+      state.lang === "hi" ? "एटलस में लौटें" : "Back to Atlas";
 
-    // Render 3D Object Interactive Controls
-    const ctrlWrap = document.getElementById("chamber-lab-controls");
-    ctrlWrap.innerHTML = (ch.labControls || []).map((ctrl) => {
-      if (ctrl.type === "button") {
-        return `<button type="button" class="lab-ctrl-item lab-ctrl-btn" data-lab-action="${ctrl.action}">${escapeHtml(t(ctrl.label))}</button>`;
-      }
-      if (ctrl.type === "range") {
-        return `
-          <label class="lab-ctrl-item">
-            <span>${escapeHtml(state.lang === "hi" ? ctrl.label.hi : ctrl.label.en)}</span>
-            <input type="range" class="lab-range" data-lab-param="${ctrl.param}" min="${ctrl.min}" max="${ctrl.max}" step="${ctrl.step}" value="${ctrl.default}" />
-          </label>
-        `;
-      }
-      if (ctrl.type === "pills") {
-        return ctrl.options.map((opt) => `
-          <button type="button" class="lab-ctrl-item lab-ctrl-btn ${chamber3d.params[ctrl.param] === opt.value ? "is-active" : ""}" data-lab-pill="${ctrl.param}:${opt.value}">
-            ${escapeHtml(state.lang === "hi" ? opt.label.hi : opt.label.en)}
-          </button>
-        `).join("");
-      }
-      return "";
-    }).join("");
+    // Mount bespoke 2D interactive scientific simulator
+    cleanupSim?.();
+    const simMount = document.getElementById("chamber-sim-mount");
+    cleanupSim = mountChamberSimulator(ch.id, simMount, state.lang);
 
-    ctrlWrap.querySelectorAll("[data-lab-action]").forEach((b) => {
-      b.addEventListener("click", () => chamber3d.triggerAction(b.dataset.labAction));
-    });
-    ctrlWrap.querySelectorAll("[data-lab-param]").forEach((inp) => {
-      inp.addEventListener("input", () => chamber3d.setParam(inp.dataset.labParam, parseFloat(inp.value)));
-    });
-    ctrlWrap.querySelectorAll("[data-lab-pill]").forEach((b) => {
-      b.addEventListener("click", () => {
-        const [k, v] = b.dataset.labPill.split(":");
-        chamber3d.setParam(k, v);
-        ctrlWrap.querySelectorAll("[data-lab-pill]").forEach((x) => x.classList.remove("is-active"));
-        b.classList.add("is-active");
-      });
-    });
-
-    // Render 4-Tier Depth Ladder
+    // 4-Tier Depth Ladder
     const ladderEl = document.getElementById("chamber-depth-ladder");
     ladderEl.innerHTML = DEPTH_TIERS.map((d) => {
       const active = d.id === state.depth;
@@ -380,38 +360,32 @@ export function initMindVerseApp() {
       b.addEventListener("click", () => {
         state.depth = b.dataset.setDepth;
         persist();
-        renderHeaderAndHud();
         renderChamberWorkspace();
       });
     });
 
-    // Render Knowledge Assumed Banner
     document.getElementById("chamber-assumes-banner").innerHTML = `
       <strong>${state.lang === "hi" ? "यह स्तर क्या पूर्व-ज्ञान मानता है" : "WHAT THIS LEVEL ASSUMES"}</strong>
       <div>${tPara(lvl.assumes)}</div>
     `;
 
-    // Render Level Content Cards
     const isMastered = state.mastered.has(`${ch.id}:${state.depth}`);
     const mount = document.getElementById("chamber-content-mount");
     mount.innerHTML = `
-      <!-- 01. STORY & INTUITION -->
       <article class="mv-plate">
         <div class="plate-label">01 · ${state.lang === "hi" ? "सरल अनुभव एवं उदाहरण" : "INTUITION & ANALOGY"}</div>
         <div class="plate-prose">${tPara(lvl.storyAnalogy)}</div>
       </article>
 
-      <!-- 02. CORE CONCEPT -->
       <article class="mv-plate">
         <div class="plate-label">02 · ${state.lang === "hi" ? "मूल सिद्धांत एवं विज्ञान" : "CORE KNOWLEDGE & MECHANISM"}</div>
         <div class="plate-prose">${tPara(lvl.coreConcept)}</div>
         <div class="formula-box">
           <div>${escapeHtml(lvl.formulaOrSutra.expr)}</div>
-          <div style="margin-top:0.35rem;font-size:0.74rem;color:#9cb2cf;font-family:var(--font-sans);">${escapeHtml(t(lvl.formulaOrSutra.note))}</div>
+          <div style="margin-top:0.35rem;font-size:0.74rem;opacity:0.8;font-family:var(--font-sans);">${escapeHtml(t(lvl.formulaOrSutra.note))}</div>
         </div>
       </article>
 
-      <!-- 03. MECHANISM PILLARS -->
       <div class="pillars-grid">
         ${lvl.pillars.map((p) => `
           <article class="pillar-card">
@@ -421,7 +395,6 @@ export function initMindVerseApp() {
         `).join("")}
       </div>
 
-      <!-- 04. KEY TERMS DECODED (BEGINNER-SAFE GLOSSARY) -->
       <article class="mv-plate">
         <div class="plate-label">03 · ${state.lang === "hi" ? "कठिन शब्दों का सरल अर्थ" : "KEY TERMS DECODED (TAP TO EXPAND)"}</div>
         <div class="glossary-list">
@@ -434,11 +407,10 @@ export function initMindVerseApp() {
         </div>
       </article>
 
-      <!-- 05. MANANA SELF-CHECK (VERIFY UNDERSTANDING) -->
       <article class="mv-plate">
         <div class="plate-label">04 · ${state.lang === "hi" ? "मनन परीक्षा · समझ जाँचें" : "MANANA CHECK · VERIFY & UNLOCK"} ${isMastered ? "✓ MASTERED" : ""}</div>
         <div class="plate-prose">${tPara(lvl.mananaCheck.q)}</div>
-        <div class="quiz-options" id="quiz-options">
+        <div class="quiz-options">
           ${lvl.mananaCheck.options.map((opt, idx) => `
             <button type="button" class="quiz-opt-btn" data-opt-idx="${idx}">${tPara(opt)}</button>
           `).join("")}
@@ -448,16 +420,15 @@ export function initMindVerseApp() {
         </div>
       </article>
 
-      <!-- 06. INTER-CHAMBER NEURAL BRIDGES -->
       <article class="mv-plate">
-        <div class="plate-label">05 · ${state.lang === "hi" ? "अन्य मस्तिष्क कक्षों से संबंध" : "CONNECTED CHAMBERS INSIDE THE BRAIN"}</div>
+        <div class="plate-label">05 · ${state.lang === "hi" ? "अन्य मस्तिष्क कक्षों से संबंध" : "CONNECTED CHAMBERS"}</div>
         <div class="bridges-row">
           ${ch.connections.map((conn) => {
             const target = getChamberById(conn.targetId);
             return `
               <button type="button" class="bridge-jump-btn" data-jump-chamber="${target.id}">
-                <div style="font-size:0.74rem;font-weight:700;color:${target.themeColor};">${escapeHtml(target.badgeIcon)} ${escapeHtml(t(target.shortPin))} →</div>
-                <div style="font-size:0.77rem;color:#cbd5e1;margin-top:0.2rem;">${escapeHtml(t(conn.reason))}</div>
+                <div style="font-size:0.74rem;font-weight:700;color:${target.themeColor};">${String(target.order).padStart(2, "0")} · ${escapeHtml(t(target.shortPin))} →</div>
+                <div style="font-size:0.76rem;color:var(--text-dim);margin-top:0.2rem;">${escapeHtml(t(conn.reason))}</div>
               </button>
             `;
           }).join("")}
@@ -465,33 +436,26 @@ export function initMindVerseApp() {
       </article>
     `;
 
-    // Bind Quiz
     mount.querySelectorAll("[data-opt-idx]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const idx = Number(btn.dataset.optIdx);
         const correct = idx === lvl.mananaCheck.answer;
-        mount.querySelectorAll("[data-opt-idx]").forEach((b) => {
-          b.classList.remove("is-correct", "is-wrong");
-        });
+        mount.querySelectorAll("[data-opt-idx]").forEach((b) => b.classList.remove("is-correct", "is-wrong"));
         btn.classList.add(correct ? "is-correct" : "is-wrong");
-        const fb = document.getElementById("quiz-feedback");
-        fb.classList.remove("hidden");
+        document.getElementById("quiz-feedback").classList.remove("hidden");
         if (correct) {
           state.mastered.add(`${ch.id}:${state.depth}`);
           persist();
-          // Update checkmark on active ladder button
           ladderEl.querySelector(`[data-set-depth="${state.depth}"] .ladder-step`).textContent = `${tierMeta.badge} ✓`;
         }
       });
     });
 
-    // Bind Inter-chamber jump
     mount.querySelectorAll("[data-jump-chamber]").forEach((btn) => {
-      btn.addEventListener("click", () => diveIntoChamber(btn.dataset.jumpChamber, false));
+      btn.addEventListener("click", () => openChamber(btn.dataset.jumpChamber));
     });
   }
 
-  // Guide Dialog Renderer
   function openGuideDialog() {
     const body = document.getElementById("guide-steps-body");
     body.innerHTML = UI_COPY.guideSteps.map((st) => `
@@ -506,19 +470,14 @@ export function initMindVerseApp() {
     if (inner) inner.scrollTop = 0;
   }
 
-  // Fallback light dismiss for browsers lacking <dialog closedby="any">
   if (!("closedBy" in HTMLDialogElement.prototype)) {
     const outside = (e, dlg) => {
       const r = dlg.getBoundingClientRect();
       return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
     };
     let pressedOutside = false;
-    guideDialog.addEventListener("pointerdown", (e) => {
-      pressedOutside = outside(e, guideDialog);
-    });
-    guideDialog.addEventListener("pointerup", (e) => {
-      if (pressedOutside && outside(e, guideDialog)) guideDialog.close();
-    });
+    guideDialog.addEventListener("pointerdown", (e) => { pressedOutside = outside(e, guideDialog); });
+    guideDialog.addEventListener("pointerup", (e) => { if (pressedOutside && outside(e, guideDialog)) guideDialog.close(); });
   }
 
   guideDialog.addEventListener("close", () => {
@@ -527,7 +486,13 @@ export function initMindVerseApp() {
     persist();
   });
 
-  // Event Bindings
+  // Bind UI Events
+  document.getElementById("btn-theme").addEventListener("click", () => {
+    state.theme = state.theme === "obsidian" ? "paper" : "obsidian";
+    persist();
+    applyTheme();
+  });
+
   document.getElementById("btn-lang").addEventListener("click", () => {
     const order = ["dual", "en", "hi"];
     state.lang = order[(order.indexOf(state.lang) + 1) % order.length];
@@ -535,21 +500,13 @@ export function initMindVerseApp() {
     renderHeaderAndHud();
     if (state.tab === "atlas") renderAtlasView();
     if (state.tab === "bridges") {
-      renderConnectionsView(document.getElementById("view-bridges"), state, {
-        t,
-        onOpenChamber: (id) => diveIntoChamber(id, false)
-      });
+      renderConnectionsView(document.getElementById("view-bridges"), state, { t, onOpenChamber: (id) => openChamber(id) });
     }
     if (state.activeChamberId) renderChamberWorkspace();
   });
 
-  document.getElementById("btn-motion").addEventListener("click", () => {
-    state.motionPaused = !state.motionPaused;
-    persist();
-    syncMotion();
-  });
-
   document.getElementById("btn-guide").addEventListener("click", openGuideDialog);
+  document.getElementById("callout-enter-btn").addEventListener("click", () => openChamber(state.selectedHotspot));
 
   document.querySelectorAll("[data-global-depth]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -565,12 +522,6 @@ export function initMindVerseApp() {
   });
 
   document.getElementById("chamber-back-btn").addEventListener("click", closeChamber);
-
-  document.getElementById("chamber-expand-3d").addEventListener("click", () => {
-    const expanded = chamber3dCard.classList.toggle("is-expanded");
-    document.getElementById("chamber-expand-3d").textContent = expanded ? "⤡ Collapse 3D" : "⤢ Expand 3D";
-    setTimeout(() => chamber3d.resize(), 340);
-  });
 
   document.getElementById("chamber-tts-btn").addEventListener("click", (e) => {
     const btn = e.currentTarget;
@@ -594,42 +545,21 @@ export function initMindVerseApp() {
     window.speechSynthesis.speak(utter);
   });
 
-  // Resize & Visibility listeners
-  window.addEventListener("resize", () => {
-    brainHub.resize();
-    if (!chamberOverlay.classList.contains("hidden")) chamber3d.resize();
-  });
-
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      brainHub.setPaused(true);
-      chamber3d.setPaused(true);
-    } else {
-      syncMotion();
-    }
-  });
-
-  // Capacitor Android Hardware Back Button support
   try {
     import("@capacitor/app").then(({ App }) => {
       App.addListener("backButton", () => {
-        if (guideDialog.open) {
-          guideDialog.close();
-        } else if (!chamberOverlay.classList.contains("hidden")) {
-          closeChamber();
-        } else if (state.tab !== "brain") {
-          switchTab("brain");
-        } else {
-          App.exitApp();
-        }
+        if (guideDialog.open) guideDialog.close();
+        else if (!chamberOverlay.classList.contains("hidden")) closeChamber();
+        else if (state.tab !== "brain") switchTab("brain");
+        else App.exitApp();
       });
     }).catch(() => {});
   } catch {}
 
+  applyTheme();
   renderHeaderAndHud();
-  syncMotion();
 
   if (!state.seenGuide) {
-    setTimeout(() => openGuideDialog(), 350);
+    setTimeout(() => openGuideDialog(), 300);
   }
 }
