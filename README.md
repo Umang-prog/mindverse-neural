@@ -2,6 +2,10 @@
 
 **MindVerse** is a bilingual (**English + हिन्दी / Sanskrit**) 3D Android & Web knowledge platform built around an **"Enter the Brain"** experience with realistic Three.js 3D objects inside every knowledge chamber, smooth View Transitions, and a crystal-clear 4-tier learning ladder from complete beginner (**School / Gurukul**) to advanced frontier (**PhD / Scientist / Rishi**).
 
+## Direct Android APK Download
+- **Signed Release APK (`v1.0.0`)**: [Download `app-release.apk`](https://github.com/Umang-prog/mindverse-neural/releases/download/v1.0.0/app-release.apk)
+- **GitHub Release Page**: [MindVerse v1.0.0](https://github.com/Umang-prog/mindverse-neural/releases/tag/v1.0.0)
+
 ## 9 Brain Chambers & 3D Content-Wise Objects
 1. **Prefrontal Cortex · Neuroscience & Living Wiring** — *3D Multipolar Neuron, Myelin Sheaths & Firing Synapse*
 2. **Limbic Vault · Psychology, Emotion & Memory** — *3D Hippocampus, Amygdala & Memory Engrams*
