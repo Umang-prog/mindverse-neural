@@ -1320,6 +1320,12 @@ html, body {
   stroke: #ffffff;
   stroke-width: 3;
 }
+.syn-node-label {
+  paint-order: stroke;
+  stroke: #05070c;
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+}
 
 .mv-shell.is-paused .syn-orbit-outer,
 .mv-shell.is-paused .syn-orbit-mid,
@@ -1331,12 +1337,47 @@ html, body {
 
 .synapse-callout {
   margin-top: 0.72rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.72rem;
+  padding: 0.78rem 0.9rem;
+  border-radius: 15px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-hair);
+}
+.synapse-callout .callout-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.14rem;
+}
+.synapse-callout .callout-region {
+  display: block;
+  font-family: var(--font-mono);
+  font-size: 0.65rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--accent-gold);
+}
+.synapse-callout .callout-title {
+  display: block;
+  color: var(--text-main);
+  font-size: 0.96rem;
+  line-height: 1.3;
+  margin-top: 0;
+}
+.synapse-callout .callout-cta {
+  padding: 0.5rem 0.85rem;
+  border-radius: 999px;
+  font-size: 0.76rem;
+  cursor: pointer;
 }
 .syn-callout-desc {
   font-size: 0.76rem;
   color: var(--text-dim);
-  line-height: 1.38;
-  margin-top: 0.16rem;
+  line-height: 1.4;
+  margin-top: 0.1rem;
 }
 
 .bridge-jump-btn {
