@@ -672,12 +672,16 @@ export function initMindVerseApp() {
   renderCosmosHud();
 
   // Initialize Full-Screen 3D Volumetric Neural Cosmos
+  const _sortedPins = [];
   cosmosCtrl = createNeuralCosmos({
     canvas: document.getElementById("cosmos-canvas"),
     initialSelectedId: null,
     onSelectRegion: (reg) => selectCosmosRegion(reg.id, false),
     onOpenRegion: (reg) => openChamber(reg.id),
     onProjectRegions: (projected) => {
+      const vw = window.innerWidth || 390;
+      const vh = window.innerHeight || 844;
+      _sortedPins.length = 0;
       for (let i = 0; i < projected.length; i++) {
         const item = projected[i];
         const el = pinElements[item.id];
@@ -686,15 +690,32 @@ export function initMindVerseApp() {
           el.classList.add("is-offscreen");
           continue;
         }
+        item._cx = Math.max(14, Math.min(vw - 14, item.x));
+        item._cy = Math.max(76, Math.min(vh - 96, item.y));
+        _sortedPins.push(item);
+      }
+
+      _sortedPins.sort((a, b) => a._cy - b._cy);
+      for (let i = 0; i < _sortedPins.length; i++) {
+        const a = _sortedPins[i];
+        for (let j = i + 1; j < _sortedPins.length; j++) {
+          const b = _sortedPins[j];
+          if (Math.abs(a._cx - b._cx) < 158 && b._cy - a._cy < 28) {
+            b._cy = Math.min(vh - 92, a._cy + 28);
+          }
+        }
+      }
+
+      for (let i = 0; i < _sortedPins.length; i++) {
+        const item = _sortedPins[i];
+        const el = pinElements[item.id];
         el.classList.remove("is-offscreen");
         const isSel = item.id === state.focusedCosmosId;
         const depthFade = Math.max(0.55, Math.min(1, 1.32 - item.dist / 48));
-        const vw = window.innerWidth || 390;
-        const clampedX = Math.max(12, Math.min(vw - 12, item.x));
-        const normX = clampedX / vw;
-        const anchorX = normX < 0.26 ? "-2%" : normX > 0.74 ? "-98%" : "-50%";
+        const normX = item._cx / vw;
+        const anchorX = normX < 0.28 ? "-2%" : normX > 0.72 ? "-98%" : "-50%";
         el.style.opacity = String(isSel ? 1 : depthFade.toFixed(2));
-        el.style.transform = `translate3d(${clampedX.toFixed(1)}px, ${item.y.toFixed(1)}px, 0) translate(${anchorX}, -50%)`;
+        el.style.transform = `translate3d(${item._cx.toFixed(1)}px, ${item._cy.toFixed(1)}px, 0) translate(${anchorX}, -50%)`;
       }
     }
   });

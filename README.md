@@ -3,8 +3,8 @@
 **MindVerse** immerses you inside an interactive **3D Volumetric Neural Cosmos** powered by **Three.js & custom GLSL shaders** on pure OLED `#000000` black—connecting Consciousness Core (*Chetna*), Intelligence, Memory & Emotions, Dreams, Perception, Human Behaviour, Language & Meaning, Quantum Observer, and Neural Rhythms directly to 9 deep bilingual (**English + हिन्दी / Sanskrit**) knowledge chambers.
 
 ## Direct Android APK Download
-- **Signed Release APK (`v3.0.0`)**: [Download `app-release.apk`](https://github.com/Umang-prog/mindverse-neural/releases/download/v3.0.0/app-release.apk)
-- **GitHub Release Page**: [MindVerse v3.0.0](https://github.com/Umang-prog/mindverse-neural/releases/tag/v3.0.0)
+- **Signed Release APK (`v3.1.0`)**: [Download `app-release.apk`](https://github.com/Umang-prog/mindverse-neural/releases/download/v3.1.0/app-release.apk)
+- **GitHub Release Page**: [MindVerse v3.1.0](https://github.com/Umang-prog/mindverse-neural/releases/tag/v3.1.0)
 
 ## Experience & 9 Chambers
 - **Volumetric 3D Neural Cosmos**: Orbit thousands of custom-shaded neural particles, flowing synaptic pathways, multi-layered FBM nebulae, dark dust rifts, selective HDR bloom, and the central Consciousness Mind Core. Tap any region to zoom smoothly and enter its knowledge chamber.

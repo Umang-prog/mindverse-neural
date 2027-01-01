@@ -7,7 +7,6 @@ import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { CHAMBERS } from "../data/chambers.js";
 import {
   COSMOS_REGIONS,
-  COSMOS_REGION_MAP,
   DEFAULT_OVERVIEW_CAMERA
 } from "./cosmos-regions.js";
 import {
@@ -39,12 +38,64 @@ function detectQualityProfile() {
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
 
   if (reduced || mem <= 2 || cores <= 2) {
-    return { tier: "low", particles: 3800, subdiv: 26, bloom: false, bloomScale: 0.4, maxDpr: 1.15 };
+    return { tier: "low", particles: 4400, subdiv: 28, bloom: false, bloomScale: 0.4, maxDpr: 1.15 };
   }
   if (isTouch || mem <= 6 || cores <= 6) {
-    return { tier: "medium", particles: 6400, subdiv: 34, bloom: true, bloomScale: 0.45, maxDpr: 1.4 };
+    return { tier: "medium", particles: 7200, subdiv: 36, bloom: true, bloomScale: 0.45, maxDpr: 1.45 };
   }
-  return { tier: "high", particles: 8800, subdiv: 42, bloom: true, bloomScale: 0.55, maxDpr: 1.65 };
+  return { tier: "high", particles: 9600, subdiv: 44, bloom: true, bloomScale: 0.55, maxDpr: 1.65 };
+}
+
+/**
+ * Computes cortical gyri/sulci ridge intensity in [-1.5, +1.5]
+ */
+function gyriFold(nx, ny, nz) {
+  const a = Math.sin(nx * 8.2 + Math.sin(nz * 5.6) * 1.4) * Math.cos(nz * 7.1 + Math.sin(ny * 5.8) * 1.25);
+  const b = 0.45 * Math.sin(ny * 9.5 - nz * 4.8 + nx * 3.1);
+  return a + b;
+}
+
+/**
+ * Maps a unit direction into sculpted 3D Cerebrum Hemisphere coordinates
+ * (+Z = Frontal, -Z = Occipital, +Y = Parietal, ±X = Hemispheres)
+ */
+function evalCortexSurface(nx, ny, nz, shell) {
+  const side = nx >= 0 ? 1 : -1;
+  const absX = Math.abs(nx);
+
+  // Taper width slightly toward frontal pole & deepen orbital underside
+  const frontalTaper = 1.0 - 0.17 * Math.max(0, nz);
+  const occipitalTaper = 1.0 - 0.12 * Math.max(0, -nz);
+  let x = nx * 5.8 * frontalTaper * occipitalTaper;
+  let y = ny * 5.0;
+  let z = nz * 8.2;
+
+  // Higher parietal crown & gently tucked occipital underside
+  y += 0.95 * Math.exp(-Math.pow((nz + 0.12) * 1.5, 2)) * Math.max(0, ny);
+  if (ny < 0 && nz < -0.18) {
+    // Carve posterior under-arch to make room for Cerebellum
+    y *= 0.62;
+  }
+  if (ny < 0 && nz > 0.22) {
+    // Flat/curved orbital frontal floor
+    y *= 0.52;
+  }
+
+  // Distinct Temporal Lobe lateral downward-forward protrusion
+  const tempBand = Math.exp(-Math.pow((nz - 0.12) * 2.5, 2)) * Math.exp(-Math.pow((ny + 0.34) * 3.0, 2));
+  x += side * 1.15 * tempBand * (0.4 + 0.6 * absX);
+  y -= 1.05 * tempBand;
+  z += 0.55 * tempBand;
+
+  // Longitudinal Fissure cleft separating Left & Right hemispheres
+  const topMask = Math.max(0, ny + 0.35);
+  const fissureGap = 0.24 + 0.42 * topMask * (1.0 - Math.min(1, absX * 2.2));
+  x += side * fissureGap;
+
+  // Apply radial cortical shell & gyri crest displacement
+  const fold = gyriFold(nx, ny, nz);
+  const ridgeScale = shell * (0.94 + fold * 0.055);
+  return [x * ridgeScale, y * ridgeScale + 0.5, z * ridgeScale, fold];
 }
 
 export function createNeuralCosmos({
@@ -80,24 +131,29 @@ export function createNeuralCosmos({
 
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x000000);
-  scene.fog = new THREE.FogExp2(0x000000, 0.0115);
+  scene.fog = new THREE.FogExp2(0x000000, 0.011);
 
   const camera = new THREE.PerspectiveCamera(48, 1, 0.25, 160);
-  camera.position.set(...DEFAULT_OVERVIEW_CAMERA.position);
+  const reducedMotionStart = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+  if (reducedMotionStart) {
+    camera.position.set(...DEFAULT_OVERVIEW_CAMERA.position);
+  } else {
+    camera.position.set(...DEFAULT_OVERVIEW_CAMERA.introPosition);
+  }
 
   const controls = new OrbitControls(camera, canvas);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.055;
+  controls.dampingFactor = 0.048;
   controls.enablePan = false;
-  controls.minDistance = 5.2;
-  controls.maxDistance = 46;
-  controls.rotateSpeed = 0.65;
-  controls.zoomSpeed = 0.85;
+  controls.minDistance = 5.4;
+  controls.maxDistance = 42;
+  controls.rotateSpeed = 0.62;
+  controls.zoomSpeed = 0.82;
   controls.autoRotate = true;
-  controls.autoRotateSpeed = 0.28;
+  controls.autoRotateSpeed = 0.22;
   controls.target.set(...DEFAULT_OVERVIEW_CAMERA.target);
 
-  // Post-processing with half-resolution selective HDR bloom
+  // Selective HDR Bloom tuned to preserve OLED #000000 void
   let composer = null;
   let bloomPass = null;
   try {
@@ -107,7 +163,7 @@ export function createNeuralCosmos({
     });
     composer = new EffectComposer(renderer, rt);
     const renderPass = new RenderPass(scene, camera);
-    bloomPass = new UnrealBloomPass(new THREE.Vector2(300, 300), 0.42, 0.42, 0.82);
+    bloomPass = new UnrealBloomPass(new THREE.Vector2(300, 300), 0.4, 0.42, 0.82);
     const outputPass = new OutputPass();
     composer.addPass(renderPass);
     composer.addPass(bloomPass);
@@ -117,10 +173,9 @@ export function createNeuralCosmos({
     bloomActive = false;
   }
 
-  const rng = mulberry32(20270101);
+  const rng = mulberry32(20270303);
   const disposables = [];
 
-  // Map regions with preallocated Vector3 centers
   const regionList = COSMOS_REGIONS.map((r, idx) => ({
     ...r,
     index: idx,
@@ -130,9 +185,28 @@ export function createNeuralCosmos({
   }));
   const regionById = Object.fromEntries(regionList.map((r) => [r.id, r]));
 
-  // Build organic neural curves from CHAMBERS connectivity + core tendrils
+  function nearestRegionIndex(x, y, z) {
+    let bestIdx = 0;
+    let bestDist = Infinity;
+    for (let i = 0; i < regionList.length; i++) {
+      const rp = regionList[i].vecPos;
+      const dx = x - rp.x;
+      const dy = y - rp.y;
+      const dz = z - rp.z;
+      const d = dx * dx + dy * dy + dz * dz;
+      if (d < bestDist) {
+        bestDist = d;
+        bestIdx = i;
+      }
+    }
+    return bestIdx;
+  }
+
+  // 1. Sculpt Anatomical White-Matter Tracts + Cortical Rim Contour Curves
   const curves = [];
   const seenPairs = new Set();
+  const coreCenter = regionById.chetna.vecPos;
+
   for (const ch of CHAMBERS) {
     const rA = regionById[ch.id];
     if (!rA) continue;
@@ -143,60 +217,85 @@ export function createNeuralCosmos({
       const rB = regionById[conn.targetId];
       if (!rB) continue;
 
+      const p1 = rA.vecPos;
+      const p2 = rB.vecPos;
       const chordCount = rA.isCore || rB.isCore ? 2 : 1;
       for (let c = 0; c < chordCount; c++) {
-        const p1 = rA.vecPos;
-        const p2 = rB.vecPos;
-        const dir = new THREE.Vector3().subVectors(p2, p1);
-        const len = dir.length();
-        const perp = new THREE.Vector3(-dir.z, dir.y * 0.4 + 1.2, dir.x).normalize();
-        const arch = (0.14 + rng() * 0.16) * len * (c % 2 === 0 ? 1 : -0.8);
-        const jitter1 = new THREE.Vector3(
-          (rng() - 0.5) * 1.8,
-          (rng() - 0.5) * 1.8,
-          (rng() - 0.5) * 1.8
-        );
-        const mid1 = p1.clone().lerp(p2, 0.33).addScaledVector(perp, arch * 0.7).add(jitter1);
-        const mid2 = p1.clone().lerp(p2, 0.67).addScaledVector(perp, -arch * 0.45);
+        // Arch tracts gently upward over the thalamic center like corpus callosum / arcuate fasciculus
+        const mid1 = p1.clone().lerp(p2, 0.34);
+        const mid2 = p1.clone().lerp(p2, 0.67);
+        const lift = 1.1 + rng() * 1.3;
+        mid1.y += lift * (c % 2 === 0 ? 1 : 0.45);
+        mid2.y += lift * 0.7;
+        mid1.x += (rng() - 0.5) * 1.1;
+        mid2.x += (rng() - 0.5) * 1.1;
         curves.push({
           curve: new THREE.CatmullRomCurve3([p1.clone(), mid1, mid2, p2.clone()]),
           rA,
           rB,
-          speed: 0.11 + rng() * 0.11,
+          speed: 0.1 + rng() * 0.09,
           phase: rng()
         });
       }
     }
   }
 
-  // Add subtle outer cosmic dendritic wisps radiating from each region
-  for (const reg of regionList) {
-    const branchCount = reg.isCore ? 8 : 4;
-    for (let b = 0; b < branchCount; b++) {
-      const theta = rng() * Math.PI * 2;
-      const phi = Math.acos(2 * rng() - 1);
-      const reach = reg.isCore ? 4.8 + rng() * 4.0 : 3.2 + rng() * 3.8;
-      const end = reg.vecPos.clone().add(
-        new THREE.Vector3(
-          Math.sin(phi) * Math.cos(theta) * reach,
-          Math.cos(phi) * reach * 0.65,
-          Math.sin(phi) * Math.sin(theta) * reach
-        )
-      );
-      const mid = reg.vecPos.clone().lerp(end, 0.52).add(
-        new THREE.Vector3((rng() - 0.5) * 1.9, (rng() - 0.5) * 1.6, (rng() - 0.5) * 1.9)
-      );
-      curves.push({
-        curve: new THREE.CatmullRomCurve3([reg.vecPos.clone(), mid, end]),
-        rA: reg,
-        rB: reg,
-        speed: 0.09 + rng() * 0.08,
-        phase: rng()
-      });
+  // Left & Right Sagittal Cortical Contour Arcs (tracing Frontal -> Parietal -> Occipital -> Temporal)
+  for (const side of [-1, 1]) {
+    const crestPts = [];
+    for (let s = 0; s <= 7; s++) {
+      const angle = (s / 7) * Math.PI * 1.15 - 0.12;
+      const nz = Math.cos(angle);
+      const ny = Math.sin(angle);
+      const nx = side * (0.28 + 0.18 * Math.sin(angle));
+      const len = Math.hypot(nx, ny, nz);
+      const [bx, by, bz] = evalCortexSurface(nx / len, ny / len, nz / len, 0.99);
+      crestPts.push(new THREE.Vector3(bx, by, bz));
     }
+    curves.push({
+      curve: new THREE.CatmullRomCurve3(crestPts),
+      rA: side < 0 ? regionById.philosophy : regionById.psychology,
+      rB: regionById.neuroscience,
+      speed: 0.08,
+      phase: side < 0 ? 0.15 : 0.62
+    });
+
+    // Lateral Temporal-Frontal Arcuate Fasciculus loops
+    const latPts = [
+      new THREE.Vector3(side * 1.4, 0.2, 6.8),
+      new THREE.Vector3(side * 4.4, 1.9, 3.6),
+      new THREE.Vector3(side * 5.6, -0.5, 0.2),
+      new THREE.Vector3(side * 4.5, -1.6, -4.4),
+      new THREE.Vector3(side * 1.2, -0.2, -7.5)
+    ];
+    curves.push({
+      curve: new THREE.CatmullRomCurve3(latPts),
+      rA: side < 0 ? regionById.mann : regionById.psychology,
+      rB: regionById.quantum,
+      speed: 0.09,
+      phase: rng()
+    });
   }
 
-  // 1. Batched Neural Pathway Lines (1 Draw Call)
+  // Commissural Corpus Callosum bridge arcs connecting Left <-> Right over Mind Core
+  for (let k = 0; k < 5; k++) {
+    const zOff = -3.0 + k * 1.5;
+    curves.push({
+      curve: new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-4.2, 0.9, zOff),
+        new THREE.Vector3(-1.6, 2.35, zOff * 0.8),
+        new THREE.Vector3(0, 2.65, zOff * 0.7),
+        new THREE.Vector3(1.6, 2.35, zOff * 0.8),
+        new THREE.Vector3(4.2, 0.9, zOff)
+      ]),
+      rA: regionById.mann,
+      rB: regionById.psychology,
+      speed: 0.11 + rng() * 0.05,
+      phase: rng()
+    });
+  }
+
+  // Build Batched Neural Pathway LineSegments (1 Draw Call)
   const segsPerCurve = quality.subdiv;
   const totalSegments = curves.length * segsPerCurve;
   const pathPositions = new Float32Array(totalSegments * 2 * 3);
@@ -264,7 +363,7 @@ export function createNeuralCosmos({
   scene.add(pathwayMesh);
   disposables.push(pathGeo, pathMat);
 
-  // 2. Thousands of Luminous Neural Particles (1 Draw Call)
+  // 2. Sculpt Volumetric Cosmic Brain Particle Cloud (1 Draw Call)
   const N = quality.particles;
   const ptPos = new Float32Array(N * 3);
   const ptSize = new Float32Array(N);
@@ -278,73 +377,102 @@ export function createNeuralCosmos({
   const violet = new THREE.Color("#8b5cf6");
   const iceWhite = new THREE.Color("#eef2ff");
 
-  const coreCount = Math.floor(N * 0.22);
-  const clusterCount = Math.floor(N * 0.52);
-  const tractCount = Math.floor(N * 0.16);
+  const cortexEnd = Math.floor(N * 0.62);
+  const cerebellumEnd = cortexEnd + Math.floor(N * 0.12);
+  const stemEnd = cerebellumEnd + Math.floor(N * 0.06);
+  const coreEnd = stemEnd + Math.floor(N * 0.12);
 
   for (let i = 0; i < N; i++) {
     let x = 0, y = 0, z = 0;
     let size = 1.0;
     let regIdx = -1;
-    let energy = rng() * 0.65;
+    let energy = 0.4;
 
-    if (i < coreCount) {
-      // Spiral Mind Core singularity + sweeping inner galactic tendrils
-      const arm = i % 3;
-      const rNorm = Math.pow(rng(), 1.4);
-      const rad = 0.15 + rNorm * 4.4;
-      const theta = arm * ((Math.PI * 2) / 3) + rad * 0.85 + (rng() - 0.5) * 0.72;
-      const spread = (1 - rNorm * 0.45) * 0.72;
-      x = Math.cos(theta) * rad + (rng() - 0.5) * spread;
-      y = (rng() - 0.5) * spread * 1.3;
-      z = Math.sin(theta) * rad + (rng() - 0.5) * spread;
-      regIdx = 0;
-      energy = 0.35 + (1 - rNorm) * 0.58;
-      size = 0.6 + rng() * 1.15;
-
-      tmpColor.copy(deepBlue).lerp(violet, 0.3 + rng() * 0.65);
-      if (rNorm < 0.25 || rng() > 0.9) tmpColor.lerp(iceWhite, 0.68);
-    } else if (i < coreCount + clusterCount) {
-      // Organic filament-woven dendritic arms around the 8 peripheral Mind Regions
-      const reg = regionList[1 + (i % (regionList.length - 1))];
-      regIdx = reg.index;
-      const armAngle = ((i % 4) / 4) * Math.PI * 2 + reg.index * 0.8;
-      const rNorm = Math.pow(rng(), 1.05);
-      const rad = rNorm * reg.radius * 1.42;
-      const swirl = armAngle + rad * 0.55 + (rng() - 0.5) * 0.75;
-      const yOff = (rng() - 0.5) * reg.radius * 0.95;
-      x = reg.vecPos.x + Math.cos(swirl) * rad + (rng() - 0.5) * 0.45;
-      y = reg.vecPos.y + yOff;
-      z = reg.vecPos.z + Math.sin(swirl) * rad + (rng() - 0.5) * 0.45;
-      energy = 0.22 + (1 - rNorm) * 0.68;
-      size = 0.55 + rng() * 1.25;
-
-      tmpColor.copy(reg.nebulaColor).lerp(reg.accentColor, 0.25 + rng() * 0.55);
-      if (energy > 0.86) tmpColor.lerp(iceWhite, 0.58);
-    } else if (i < coreCount + clusterCount + tractCount) {
-      // Axonal sheath dust particles hugging the 3D neural curves
-      const cItem = curves[i % curves.length];
+    if (i < cortexEnd) {
+      // Sculpted Dual-Hemisphere Cerebrum with Gyri Ridges & Sulci Valleys
+      const side = rng() < 0.5 ? -1 : 1;
       const u = rng();
-      const pt = cItem.curve.getPointAt(u);
-      const scatter = 0.16 + rng() * 0.48;
-      x = pt.x + (rng() - 0.5) * scatter;
-      y = pt.y + (rng() - 0.5) * scatter;
-      z = pt.z + (rng() - 0.5) * scatter;
-      regIdx = u < 0.5 ? cItem.rA.index : cItem.rB.index;
-      energy = 0.2 + rng() * 0.5;
-      size = 0.45 + rng() * 0.85;
-      tmpColor.copy(deepBlue).lerp(violet, rng() * 0.65);
+      const theta = u * Math.PI; // -X..+X bias via spherical sampling
+      const phi = Math.acos(2 * rng() - 1);
+      let nx = Math.abs(Math.sin(phi) * Math.cos(theta)) * side;
+      if (Math.abs(nx) < 0.05) nx = side * (0.05 + rng() * 0.12);
+      const ny = Math.cos(phi);
+      const nz = Math.sin(phi) * Math.sin(theta);
+
+      // Bias heavily toward outer cortical ribbon (0.84..1.01) + subtle interior white-matter (0.38..0.84)
+      const isCorticalRibbon = rng() < 0.78;
+      const shell = isCorticalRibbon ? 0.85 + rng() * 0.16 : 0.36 + rng() * 0.48;
+      const [bx, by, bz, fold] = evalCortexSurface(nx, ny, nz, shell);
+      x = bx + (rng() - 0.5) * 0.2;
+      y = by + (rng() - 0.5) * 0.2;
+      z = bz + (rng() - 0.5) * 0.2;
+
+      regIdx = nearestRegionIndex(x, y, z);
+      const reg = regionList[regIdx];
+      // Gyri ridges glow brighter; sulci creases remain dimmer obsidian depth
+      const crestBoost = THREE.MathUtils.clamp((fold + 0.65) / 1.65, 0.16, 1.0);
+      energy = isCorticalRibbon ? 0.34 + crestBoost * 0.64 : 0.22 + rng() * 0.35;
+      size = isCorticalRibbon ? 0.68 + crestBoost * 1.15 : 0.48 + rng() * 0.78;
+
+      tmpColor.copy(reg.nebulaColor).lerp(reg.accentColor, 0.3 + crestBoost * 0.56);
+      if (crestBoost > 0.78 && rng() > 0.58) tmpColor.lerp(iceWhite, 0.64);
+    } else if (i < cerebellumEnd) {
+      // Foliated Left & Right Cerebellum tucked beneath Occipital Lobe
+      const side = rng() < 0.5 ? -1 : 1;
+      const rad = Math.pow(rng(), 0.72);
+      const th = rng() * Math.PI * 2;
+      const ph = Math.acos(2 * rng() - 1);
+      const cx0 = side * 2.25;
+      const cy0 = -2.45;
+      const cz0 = -5.1;
+      x = cx0 + Math.sin(ph) * Math.cos(th) * rad * 2.2;
+      y = cy0 + Math.cos(ph) * rad * 1.55;
+      z = cz0 + Math.sin(ph) * Math.sin(th) * rad * 1.9;
+      // Horizontal cerebellar folia bands
+      const folia = 0.5 + 0.5 * Math.sin(y * 14.0);
+      regIdx = side > 0 ? regionById.brainwaves.index : regionById.quantum.index;
+      energy = 0.22 + folia * 0.62;
+      size = 0.55 + folia * 0.85;
+      tmpColor.copy(deepBlue).lerp(regionList[regIdx].accentColor, 0.3 + folia * 0.5);
+    } else if (i < stemEnd) {
+      // Brainstem (Midbrain -> Pons -> Medulla) curving cleanly downward
+      const tStem = rng();
+      const angle = rng() * Math.PI * 2;
+      const ponsBulge = Math.exp(-Math.pow((tStem - 0.32) * 4.5, 2)) * 0.45;
+      const rad = (1.32 - tStem * 0.58 + ponsBulge) * (0.45 + rng() * 0.55);
+      y = -1.3 - tStem * 5.6;
+      z = -1.2 - tStem * 1.35 + ponsBulge * 0.6;
+      x = Math.cos(angle) * rad * 0.92;
+      z += Math.sin(angle) * rad * 0.85;
+      regIdx = regionById.subconscious.index;
+      energy = 0.28 + (1 - tStem * 0.4) * 0.55;
+      size = 0.55 + rng() * 0.9;
+      tmpColor.copy(indigo).lerp(violet, 0.35 + (1 - tStem) * 0.45);
+    } else if (i < coreEnd) {
+      // Luminous Thalamic/Pineal Consciousness Core + Inner Corpus Callosum Radiance
+      const arm = i % 3;
+      const rNorm = Math.pow(rng(), 1.35);
+      const rad = 0.12 + rNorm * 2.8;
+      const theta = arm * ((Math.PI * 2) / 3) + rad * 1.15 + (rng() - 0.5) * 0.7;
+      x = Math.cos(theta) * rad + (rng() - 0.5) * 0.55;
+      y = coreCenter.y + (rng() - 0.5) * 1.35;
+      z = coreCenter.z + Math.sin(theta) * rad * 1.15 + (rng() - 0.5) * 0.55;
+      regIdx = 0; // Chetna core
+      energy = 0.42 + (1 - rNorm) * 0.55;
+      size = 0.65 + rng() * 1.15;
+      tmpColor.copy(indigo).lerp(violet, rng() * 0.7);
+      if (rNorm < 0.32 || rng() > 0.86) tmpColor.lerp(iceWhite, 0.72);
     } else {
-      // Far deep-cosmos background veil dissolving into OLED #000000
-      const rad = 18 + rng() * 34;
+      // Sparse deep-space ambient stars framing the cosmic brain silhouette in #000000 void
+      const rad = 16 + rng() * 34;
       const theta = rng() * Math.PI * 2;
       const phi = Math.acos(2 * rng() - 1);
       x = Math.sin(phi) * Math.cos(theta) * rad;
-      y = Math.cos(phi) * rad * 0.72;
+      y = Math.cos(phi) * rad * 0.75;
       z = Math.sin(phi) * Math.sin(theta) * rad;
       regIdx = -1;
-      energy = 0.08 + rng() * 0.22;
-      size = 0.4 + rng() * 0.75;
+      energy = 0.08 + rng() * 0.2;
+      size = 0.38 + rng() * 0.72;
       tmpColor.copy(deepBlue).lerp(indigo, rng() * 0.45);
     }
 
@@ -386,7 +514,7 @@ export function createNeuralCosmos({
   scene.add(particleCloud);
   disposables.push(ptGeo, ptMat);
 
-  // 3. Multi-Layered Volumetric Nebula Clouds & Dark Dust Rifts
+  // 3. Anatomically Aligned Volumetric Nebula Clouds & Sulcus Dark Dust Rifts
   const nebulaPlaneGeo = new THREE.PlaneGeometry(1, 1);
   disposables.push(nebulaPlaneGeo);
   const nebulaUniformsList = [];
@@ -427,57 +555,62 @@ export function createNeuralCosmos({
     disposables.push(mat);
   }
 
-  // Deep luminous nebula sheets wrapping the Core + every neural region
+  // Luminous midnight-blue & indigo-violet nebula clouds filling the dual cerebral hemispheres & stem
   for (const reg of regionList) {
     const slices = reg.isCore ? 3 : 2;
     for (let s = 0; s < slices; s++) {
-      const sz = reg.isCore ? 10.5 + s * 2.4 : 6.4 + rng() * 2.0;
+      const sz = reg.isCore ? 7.6 + s * 1.8 : 5.4 + rng() * 1.6;
       addVolumetricSlice({
         pos: [
-          reg.position[0] + (rng() - 0.5) * 1.1,
-          reg.position[1] + (rng() - 0.5) * 0.9,
-          reg.position[2] + (rng() - 0.5) * 1.1
+          reg.position[0] * 0.88 + (rng() - 0.5) * 0.9,
+          reg.position[1] * 0.88 + (rng() - 0.5) * 0.8,
+          reg.position[2] * 0.88 + (rng() - 0.5) * 0.9
         ],
-        scale: [sz, sz * (0.76 + rng() * 0.35)],
+        scale: [sz, sz * (0.78 + rng() * 0.3)],
         rot: [
-          (rng() - 0.5) * 1.25 + s * 0.65,
-          (rng() - 0.5) * 1.4 + s * 0.75,
+          (rng() - 0.5) * 1.15 + s * 0.65,
+          (rng() - 0.5) * 1.25 + s * 0.75,
           rng() * Math.PI
         ],
         colorA: "#071130",
         colorB: reg.nebulaHex,
-        opacity: reg.isCore ? 0.19 : 0.15,
+        opacity: reg.isCore ? 0.17 : 0.13,
         isDarkRift: false
       });
     }
   }
 
-  // Dark dust rifts slicing across cosmic depths for authentic volumetric silhouette depth
-  for (let d = 0; d < 12; d++) {
-    const angle = (d / 12) * Math.PI * 2 + rng() * 0.4;
-    const rad = 2.8 + rng() * 9.5;
+  // Dark dust rifts aligned along the Longitudinal Fissure, Sylvian fissures & sub-cortical grooves
+  const riftSpecs = [
+    // Midline Longitudinal Fissure dark cleft slices
+    { pos: [0, 3.2, 2.5], scale: [9.5, 4.4], rot: [0.1, Math.PI / 2, 0.1] },
+    { pos: [0, 3.0, -3.0], scale: [9.5, 4.2], rot: [-0.1, Math.PI / 2, -0.1] },
+    // Left & Right Sylvian Temporal Fissure dark lanes
+    { pos: [-4.9, 0.4, 1.4], scale: [7.2, 3.6], rot: [0.3, 0.4, -0.35] },
+    { pos: [4.9, 0.4, 1.4], scale: [7.2, 3.6], rot: [0.3, -0.4, 0.35] },
+    // Sub-occipital & orbital cavities
+    { pos: [0, -1.6, -5.0], scale: [7.5, 3.4], rot: [0.9, 0.1, 0] },
+    { pos: [0, -1.8, 4.8], scale: [7.0, 3.2], rot: [1.1, 0.0, 0] }
+  ];
+  for (const rSpec of riftSpecs) {
     addVolumetricSlice({
-      pos: [
-        Math.cos(angle) * rad,
-        (rng() - 0.5) * 7.5,
-        Math.sin(angle) * rad
-      ],
-      scale: [8.5 + rng() * 4.5, 4.8 + rng() * 2.8],
-      rot: [(rng() - 0.5) * 0.9, angle + 0.6, (rng() - 0.5) * 0.8],
+      pos: rSpec.pos,
+      scale: rSpec.scale,
+      rot: rSpec.rot,
       colorA: "#000000",
-      colorB: "#010105",
-      opacity: 0.74 + rng() * 0.16,
+      colorB: "#010104",
+      opacity: 0.78,
       isDarkRift: true
     });
   }
 
-  // 4. Luminous Volumetric Central Mind Core (Chetna Singularity — zero solid rim)
+  // 4. Luminous Volumetric Central Mind Core (Thalamic Chetna Singularity at [0, 0.4, 0.2])
   const coreUniforms = {
     uTime: { value: 0 },
     uSelected: { value: 0 }
   };
-  const coreGeoInner = new THREE.IcosahedronGeometry(1.05, 4);
-  const coreGeoOuter = new THREE.IcosahedronGeometry(2.15, 3);
+  const coreGeoInner = new THREE.IcosahedronGeometry(0.95, 4);
+  const coreGeoOuter = new THREE.IcosahedronGeometry(1.95, 3);
   const coreMat = new THREE.ShaderMaterial({
     uniforms: coreUniforms,
     vertexShader: MIND_CORE_VERT,
@@ -488,6 +621,8 @@ export function createNeuralCosmos({
   });
   const coreInnerMesh = new THREE.Mesh(coreGeoInner, coreMat);
   const coreOuterMesh = new THREE.Mesh(coreGeoOuter, coreMat);
+  coreInnerMesh.position.copy(coreCenter);
+  coreOuterMesh.position.copy(coreCenter);
   coreInnerMesh.renderOrder = 3;
   coreOuterMesh.renderOrder = 3;
   scene.add(coreInnerMesh, coreOuterMesh);
@@ -504,11 +639,13 @@ export function createNeuralCosmos({
     x: 0,
     y: 0,
     visible: false,
-    dist: 30
+    dist: 24
   }));
 
   let selectedId = initialSelectedId;
-  let flying = false;
+  let flying = !reducedMotionStart; // Cinematic opening camera swoop-in!
+  let baseOverviewFov = 48;
+  let targetFov = 48;
   let sleeping = false;
   let paused = false;
   let rafId = 0;
@@ -519,7 +656,6 @@ export function createNeuralCosmos({
   let currentDpr = 1;
   let userIdleTimer = 0;
 
-  // Performance watchdog state
   let slowFrameStreak = 0;
   let emaDt = 16.7;
 
@@ -531,6 +667,10 @@ export function createNeuralCosmos({
   }
   applyFocusUniform(selectedId);
 
+  function computeBaseFov(aspect) {
+    return aspect < 0.78 ? 58 : aspect < 1.05 ? 51 : 46;
+  }
+
   function resize() {
     const rect = canvas.getBoundingClientRect();
     width = Math.max(1, rect.width || window.innerWidth);
@@ -538,7 +678,9 @@ export function createNeuralCosmos({
     currentDpr = Math.min(window.devicePixelRatio || 1, currentMaxDpr);
 
     const aspect = width / height;
-    camera.fov = aspect < 0.78 ? 60 : aspect < 1.05 ? 52 : 48;
+    baseOverviewFov = computeBaseFov(aspect);
+    targetFov = selectedId ? baseOverviewFov - 6 : baseOverviewFov;
+    camera.fov = targetFov;
     camera.aspect = aspect;
     camera.updateProjectionMatrix();
 
@@ -561,6 +703,7 @@ export function createNeuralCosmos({
     if (!reg) return;
     selectedId = reg.id;
     applyFocusUniform(selectedId);
+    targetFov = baseOverviewFov - 6;
 
     if (flyTo) {
       _targetGoal.copy(reg.vecPos);
@@ -578,13 +721,13 @@ export function createNeuralCosmos({
   function resetOverview() {
     selectedId = null;
     applyFocusUniform(null);
+    targetFov = baseOverviewFov;
     _targetGoal.set(...DEFAULT_OVERVIEW_CAMERA.target);
     _camGoal.set(...DEFAULT_OVERVIEW_CAMERA.position);
     flying = true;
     renderOnce();
   }
 
-  // User pointer drag cancels fly-to and pauses autoRotate momentarily
   let pointerDownX = 0;
   let pointerDownY = 0;
   let pointerDownTime = 0;
@@ -607,7 +750,6 @@ export function createNeuralCosmos({
     const elapsed = performance.now() - pointerDownTime;
     if (moved > 10 || elapsed > 360) return;
 
-    // 3D Raycast against Neural Region Spheres (O(9), zero mesh overhead)
     const rect = canvas.getBoundingClientRect();
     _ndc.x = ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1;
     _ndc.y = -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1;
@@ -616,7 +758,7 @@ export function createNeuralCosmos({
     let bestReg = null;
     let bestScore = Infinity;
     for (const reg of regionList) {
-      const hitRadius = reg.radius * 1.05;
+      const hitRadius = reg.radius * 1.1;
       const distSq = _raycaster.ray.distanceSqToPoint(reg.vecPos);
       if (distSq <= hitRadius * hitRadius) {
         const camDist = camera.position.distanceToSquared(reg.vecPos);
@@ -699,8 +841,14 @@ export function createNeuralCosmos({
       simTime += dt;
     }
 
+    // Smooth cinematic telephoto lens FOV transition
+    if (Math.abs(camera.fov - targetFov) > 0.04) {
+      camera.fov += (targetFov - camera.fov) * (1 - Math.exp(-3.4 * dt));
+      camera.updateProjectionMatrix();
+    }
+
     if (flying) {
-      const ease = 1 - Math.exp(-3.8 * dt);
+      const ease = 1 - Math.exp(-3.2 * dt);
       camera.position.lerp(_camGoal, ease);
       controls.target.lerp(_targetGoal, ease);
       if (
@@ -709,6 +857,9 @@ export function createNeuralCosmos({
       ) {
         flying = false;
       }
+    } else if (!paused && controls.autoRotate) {
+      // Gentle atmospheric floating breath on camera vertical axis
+      camera.position.y += Math.sin(simTime * 0.45) * 0.0032;
     }
 
     renderFrame(!paused);

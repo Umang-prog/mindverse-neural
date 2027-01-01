@@ -1429,6 +1429,14 @@ html, body {
   background: #000000;
   z-index: 1;
 }
+.cosmos-stage::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: radial-gradient(circle at 50% 48%, rgba(0, 0, 0, 0) 56%, rgba(0, 0, 0, 0.72) 100%);
+}
 
 .cosmos-canvas {
   display: block;
