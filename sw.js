@@ -1,11 +1,10 @@
-const CACHE_NAME = "mindverse-codex-v2.2.1";
+const CACHE_NAME = "mindverse-cosmos-v3.0";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.webmanifest",
   "./dist/mindverse.bundle.js",
   "./src/styles/mindverse.css",
-  "./assets/art/hero-brain.webp",
   "./icons/icon-192.png",
   "./icons/icon-512.png"
 ];

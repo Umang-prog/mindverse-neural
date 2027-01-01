@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-  <title>MindVerse — Enter the Brain · School to PhD &amp; Rishi</title>
-  <meta name="description" content="MindVerse: Obsidian Editorial & Da Vinci Anatomical Codex Enter-the-Brain Android & Web Knowledge Platform from School/Gurukul to PhD/Scientist/Rishi." />
-  <meta name="theme-color" content="#05070c" />
+  <title>MindVerse — Neural Cosmos · School to PhD &amp; Rishi</title>
+  <meta name="description" content="MindVerse: Full-screen 3D Volumetric Neural Cosmos & Knowledge Atlas from School/Gurukul to PhD/Scientist/Rishi." />
+  <meta name="theme-color" content="#000000" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
@@ -15,117 +15,91 @@
   <link rel="stylesheet" href="./src/styles/mindverse.css" />
 </head>
 <body>
-  <div id="mv-shell" class="mv-shell">
-    <canvas id="ambient-field-canvas" class="ambient-field-canvas" aria-hidden="true"></canvas>
+  <div id="mv-shell" class="mv-shell mv-cosmos-shell">
+    <!-- FULL-SCREEN 3D VOLUMETRIC NEURAL COSMOS -->
+    <main id="cosmos-stage" class="cosmos-stage" aria-label="3D Volumetric Neural Cosmos">
+      <canvas id="cosmos-canvas" class="cosmos-canvas" aria-label="Interactive 3D Neural Universe"></canvas>
+      <div id="cosmos-labels" class="cosmos-labels" aria-label="Neural Regions"></div>
 
-    <!-- TOP HEADER HUD -->
-    <header class="mv-header">
-      <div class="mv-brand">
-        <div class="mv-brand-mark" aria-hidden="true">◎</div>
-        <div class="mv-brand-copy">
-          <h1 class="mv-brand-title">MINDVERSE</h1>
-          <p id="mv-brand-sub" class="mv-brand-sub">CODEX OF MIND · SCHOOL TO PHD &amp; RISHI</p>
+      <!-- Fallback banner only if WebGL initialization fails -->
+      <div id="cosmos-fallback" class="cosmos-fallback hidden" role="status">
+        <p>WebGL 3D Neural Cosmos is unavailable on this device. Open the Knowledge Chambers directory below.</p>
+        <button type="button" id="btn-fallback-atlas" class="cosmos-enter-btn">Open Chambers →</button>
+      </div>
+    </main>
+
+    <!-- MINIMAL FLOATING TOP IDENTITY & ESSENTIAL CONTROLS -->
+    <header class="cosmos-topbar">
+      <div class="cosmos-brand">
+        <span class="cosmos-sigil" aria-hidden="true">◎</span>
+        <div class="cosmos-brand-copy">
+          <span class="cosmos-title">MINDVERSE</span>
+          <button type="button" id="btn-depth-cycle" class="cosmos-depth-chip" title="Tap to change knowledge level (School to PhD/Rishi)">
+            <span id="depth-chip-label">LVL 1 · SCHOOL</span>
+          </button>
         </div>
       </div>
 
-      <div class="mv-hdr-actions">
-        <button id="btn-theme" type="button" class="mv-icon-btn" aria-label="Toggle Obsidian / Swiss Paper Theme" title="Toggle Dark Codex / Light Paper Mode">
-          ◐
-        </button>
-        <button id="btn-motion" type="button" class="mv-icon-btn" aria-label="Pause ambient motion" title="Pause or Play Animations">
+      <div class="cosmos-actions">
+        <button id="btn-motion" type="button" class="cosmos-icon-btn" aria-label="Pause animations" title="Pause or Play Motion">
           <svg id="motion-icon-pause" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>
           <svg id="motion-icon-play" class="hidden" width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
         </button>
-        <button id="btn-lang" type="button" class="mv-pill-btn" title="Switch Language (Dual / English / Hindi)">
+        <button id="btn-lang" type="button" class="cosmos-pill-btn" title="Switch Language (Dual / English / Hindi)">
           <span id="lang-label">EN + हि</span>
         </button>
-        <button id="btn-guide" type="button" class="mv-icon-btn mv-guide-trigger" aria-label="How MindVerse Works" title="Guide: Where am I &amp; What is assumed">
+        <button id="btn-guide" type="button" class="cosmos-icon-btn" aria-label="How MindVerse Works" title="Guide: Levels &amp; Domains">
           <span>?</span>
+        </button>
+        <button id="btn-explore" type="button" class="cosmos-icon-btn" aria-label="Open Atlas &amp; Mind Lab" title="Atlas, Connections &amp; Mind Lab">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="5" cy="6" r="1.4"/><circle cx="5" cy="12" r="1.4"/><circle cx="5" cy="18" r="1.4"/><path d="M10 6h10M10 12h10M10 18h10"/></svg>
         </button>
       </div>
     </header>
 
-    <!-- MAIN CONTENT STAGE -->
-    <main id="mv-main" class="mv-main">
-      <!-- TAB 1: ENTER THE BRAIN (SAGITTAL CODEX ATLAS + DEPTH DESCENT) -->
-      <section id="view-brain" class="mv-view mv-scroll-panel" aria-label="Enter the Brain Atlas">
-        <div class="atlas-home-col">
-          <!-- LEVEL & CLARITY BAR -->
-          <div class="home-clarity-strip">
-            <div class="depth-mini-bar" role="group" aria-label="Choose Starting Level">
-              <button type="button" class="depth-mini-btn" data-global-depth="school">1·School</button>
-              <button type="button" class="depth-mini-btn" data-global-depth="college">2·College</button>
-              <button type="button" class="depth-mini-btn" data-global-depth="master">3·Master</button>
-              <button type="button" class="depth-mini-btn" data-global-depth="phd">4·PhD/Rishi</button>
-            </div>
-            <div id="brain-dock-hint" class="home-assumes-chip">
-              Level 1 (School/Gurukul) — Zero prior science or Sanskrit assumed
-            </div>
-          </div>
+    <!-- MINIMAL BOTTOM SPATIAL IDENTITY WHISPER -->
+    <aside id="cosmos-focus-hud" class="cosmos-focus-hud" aria-live="polite">
+      <div id="cosmos-idle-hint" class="cosmos-idle-hint">
+        <span id="cosmos-idle-text">Orbit the Neural Cosmos · Tap any luminous region to explore</span>
+        <button type="button" id="btn-focus-core" class="cosmos-ghost-btn">Core ✦</button>
+      </div>
 
-          <!-- INTERACTIVE SAGITTAL BRAIN CROSS-SECTION HERO PLATE -->
-          <div class="sagittal-hero-card">
-            <div class="sagittal-meta-bar">
-              <span class="chamber-eyebrow">FIG. 01 · SAGITTAL NEURAL CODEX</span>
-              <span class="sagittal-hint" id="brain-hud-text">Tap 01–09 to enter chamber</span>
-            </div>
-
-            <div class="sagittal-stage" id="sagittal-stage">
-              <img src="./assets/art/hero-brain.webp" alt="Anatomical Sagittal Brain Cross-Section" class="sagittal-img" />
-              <canvas id="sagittal-pulse-canvas" class="sagittal-pulse-canvas" aria-hidden="true"></canvas>
-              <div id="sagittal-hotspots" class="sagittal-hotspots" aria-label="Anatomical Brain Regions"></div>
-            </div>
-
-            <!-- ACTIVE HOTSPOT CALLOUT -->
-            <div class="sagittal-callout" id="sagittal-callout">
-              <div>
-                <div id="callout-region" class="chamber-eyebrow">01 · PREFRONTAL CORTEX</div>
-                <div id="callout-title" class="callout-title">Neuroscience &amp; Living Wiring</div>
-              </div>
-              <button type="button" id="callout-enter-btn" class="mv-pill-btn callout-cta">Enter →</button>
-            </div>
-          </div>
-
-          <!-- DEPTH DESCENT JOURNEY (LAYER BY LAYER INTO THE MIND) -->
-          <div class="descent-header">
-            <span class="chamber-eyebrow">DEPTH DESCENT · OUTER CORTEX TO PURE CHETNA</span>
-            <h2 id="descent-heading">Descend Layer by Layer Into the Brain</h2>
-          </div>
-
-          <div id="depth-descent-list" class="depth-descent-list"></div>
+      <div id="cosmos-region-card" class="cosmos-region-card hidden">
+        <div class="cosmos-region-meta">
+          <div id="cosmos-region-eyebrow" class="cosmos-region-eyebrow">09 · CONSCIOUSNESS CORE</div>
+          <h2 id="cosmos-region-title" class="cosmos-region-title">Consciousness Core</h2>
+          <p id="cosmos-region-desc" class="cosmos-region-desc"></p>
         </div>
-      </section>
-
-      <!-- TAB 2: CHAMBER MAP -->
-      <section id="view-atlas" class="mv-view mv-scroll-panel hidden" aria-label="Chamber Map" tabindex="-1"></section>
-
-      <!-- TAB 3: CONNECTIONS (SYNAPTIC BRIDGE GRAPH) -->
-      <section id="view-bridges" class="mv-view mv-scroll-panel hidden" aria-label="Neural Connections" tabindex="-1"></section>
-
-      <!-- TAB 4: MIND LAB (COGNITIVE & BREATH SIMULATORS) -->
-      <section id="view-lab" class="mv-view mv-scroll-panel hidden" aria-label="Mind Lab" tabindex="-1"></section>
-    </main>
-
-    <!-- BOTTOM NAVIGATION BAR -->
-    <nav class="mv-bottom-nav" role="tablist" aria-label="Primary Navigation">
-      <button type="button" role="tab" class="mv-nav-btn" data-nav="brain" aria-selected="true">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>
-        <span data-nav-label="brain">Brain Atlas</span>
-      </button>
-      <button type="button" role="tab" class="mv-nav-btn" data-nav="atlas" aria-selected="false">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-        <span data-nav-label="atlas">Chambers</span>
-      </button>
-      <button type="button" role="tab" class="mv-nav-btn" data-nav="bridges" aria-selected="false">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.3 11 16.7 7M7.3 13l9.4 4"/></svg>
-        <span data-nav-label="bridges">Connections</span>
-      </button>
-      <button type="button" role="tab" class="mv-nav-btn" data-nav="lab" aria-selected="false">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 3h6M10 3v5l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3"/></svg>
-        <span data-nav-label="lab">Mind Lab</span>
-      </button>
-    </nav>
+        <div class="cosmos-region-cta-row">
+          <button type="button" id="btn-cosmos-overview" class="cosmos-ghost-btn">Overview ↺</button>
+          <button type="button" id="btn-cosmos-enter" class="cosmos-enter-btn">Enter Domain →</button>
+        </div>
+      </div>
+    </aside>
   </div>
+
+  <!-- SECONDARY EXPLORATION DRAWER (Existing Chambers Directory, Connections & Mind Lab preserved) -->
+  <section id="explore-overlay" class="explore-overlay hidden" aria-label="Knowledge Index and Mind Lab" tabindex="-1">
+    <header class="explore-topbar">
+      <button id="explore-back-btn" type="button" class="mv-pill-btn">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
+        <span id="explore-back-label">Cosmos</span>
+      </button>
+      <div class="explore-tabs" role="tablist" aria-label="Knowledge Views">
+        <button type="button" role="tab" class="explore-tab-btn" data-explore-tab="atlas" aria-selected="true">Chambers</button>
+        <button type="button" role="tab" class="explore-tab-btn" data-explore-tab="bridges" aria-selected="false">Connections</button>
+        <button type="button" role="tab" class="explore-tab-btn" data-explore-tab="lab" aria-selected="false">Mind Lab</button>
+      </div>
+      <button id="btn-theme" type="button" class="mv-icon-btn" aria-label="Toggle Reader Dark / Light Paper Theme" title="Toggle Dark Codex / Light Paper Reader">
+        ◐
+      </button>
+    </header>
+    <div class="explore-body">
+      <section id="view-atlas" class="mv-view mv-scroll-panel" aria-label="Chamber Map" tabindex="-1"></section>
+      <section id="view-bridges" class="mv-view mv-scroll-panel hidden" aria-label="Neural Connections" tabindex="-1"></section>
+      <section id="view-lab" class="mv-view mv-scroll-panel hidden" aria-label="Mind Lab" tabindex="-1"></section>
+    </div>
+  </section>
 
   <!-- FULL-SCREEN CHAMBER WORKSPACE (Art Plate + 2D Simulator + School-to-PhD Reader) -->
   <section id="chamber-overlay" class="chamber-overlay hidden" aria-label="Brain Chamber Workspace" tabindex="-1">
@@ -133,7 +107,7 @@
     <header class="chamber-topbar">
       <button id="chamber-back-btn" type="button" class="mv-pill-btn">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>
-        <span id="chamber-back-label">Back to Atlas</span>
+        <span id="chamber-back-label">Back to Cosmos</span>
       </button>
       <div id="chamber-compass" class="chamber-compass"></div>
       <button id="chamber-tts-btn" type="button" class="mv-pill-btn" aria-pressed="false">
@@ -179,7 +153,7 @@
       <div class="mv-dialog-hdr">
         <div>
           <span class="chamber-eyebrow">MINDVERSE ORIENTATION</span>
-          <h1 id="guide-dialog-title" class="mv-dialog-title" tabindex="-1">Welcome Inside the MindVerse</h1>
+          <h1 id="guide-dialog-title" class="mv-dialog-title" tabindex="-1">Welcome Inside the Neural Cosmos</h1>
         </div>
         <form method="dialog">
           <button type="submit" class="mv-icon-btn" aria-label="Close guide" autofocus>✕</button>
@@ -187,7 +161,7 @@
       </div>
       <div id="guide-steps-body" class="guide-steps-body"></div>
       <form method="dialog" class="mv-dialog-footer">
-        <button type="submit" class="mv-cta-btn">Enter the Brain Atlas →</button>
+        <button type="submit" class="mv-cta-btn">Explore the Neural Cosmos →</button>
       </form>
     </div>
   </dialog>

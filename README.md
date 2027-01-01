@@ -1,13 +1,13 @@
-# MindVerse — Codex of Mind (School/Gurukul → PhD/Scientist/Rishi)
+# MindVerse — 3D Volumetric Neural Cosmos (School/Gurukul → PhD/Scientist/Rishi)
 
-**MindVerse** is a bilingual (**English + हिन्दी / Sanskrit**) Android & Web knowledge atlas uniting **Obsidian Neural Editorial**, **Da Vinci Anatomical Codex**, and **Swiss Scientific Clarity** (with a one-tap **Dark Codex / Daylight Paper** reading mode).
+**MindVerse** immerses you inside an interactive **3D Volumetric Neural Cosmos** powered by **Three.js & custom GLSL shaders** on pure OLED `#000000` black—connecting Consciousness Core (*Chetna*), Intelligence, Memory & Emotions, Dreams, Perception, Human Behaviour, Language & Meaning, Quantum Observer, and Neural Rhythms directly to 9 deep bilingual (**English + हिन्दी / Sanskrit**) knowledge chambers.
 
 ## Direct Android APK Download
-- **Signed Release APK (`v2.2.1`)**: [Download `app-release.apk`](https://github.com/Umang-prog/mindverse-neural/releases/download/v2.2.1/app-release.apk)
-- **GitHub Release Page**: [MindVerse v2.2.1](https://github.com/Umang-prog/mindverse-neural/releases/tag/v2.2.1)
+- **Signed Release APK (`v3.0.0`)**: [Download `app-release.apk`](https://github.com/Umang-prog/mindverse-neural/releases/download/v3.0.0/app-release.apk)
+- **GitHub Release Page**: [MindVerse v3.0.0](https://github.com/Umang-prog/mindverse-neural/releases/tag/v3.0.0)
 
 ## Experience & 9 Chambers
-- **Interactive Sagittal Brain Codex**: Tap numbered anatomical hotspots (`01–09`) on the illustrated cross-section or scroll the **Depth Descent Journey** from Outer Cortex (`0–15 mm`) down to Pure *Chetna* (`Turīya`).
+- **Volumetric 3D Neural Cosmos**: Orbit thousands of custom-shaded neural particles, flowing synaptic pathways, multi-layered FBM nebulae, dark dust rifts, selective HDR bloom, and the central Consciousness Mind Core. Tap any region to zoom smoothly and enter its knowledge chamber.
 - **9 Bespoke Museum Art Plates + Interactive 2D Scientific Simulators**:
   1. **Neuroscience** — *Hodgkin-Huxley Action Potential Oscilloscope (`-70 mV → +40 mV`) & Myelin Velocity*
   2. **Psychology** — *Yerkes-Dodson Arousal & Memory Consolidation Curve*

@@ -1,6 +1,6 @@
 {
   "name": "mindverse",
-  "version": "2.2.1",
+  "version": "3.0.0",
   "private": true,
   "description": "MindVerse — Obsidian Editorial & Da Vinci Codex Enter-the-Brain Android & Web Knowledge App (School/Gurukul to PhD/Scientist/Rishi).",
   "scripts": {
@@ -11,7 +11,8 @@
   "dependencies": {
     "@capacitor/app": "^7.0.0",
     "@capacitor/core": "^7.0.0",
-    "@capacitor/haptics": "^7.0.0"
+    "@capacitor/haptics": "^7.0.0",
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@capacitor/android": "^7.0.0",

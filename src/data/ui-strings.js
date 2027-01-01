@@ -69,10 +69,10 @@ export const UI_COPY = {
   guideSteps: [
     {
       badge: "01 · WHERE YOU ARE",
-      title: { en: "Sagittal Codex & Depth Descent Into the Brain", hi: "मस्तिष्क अनुप्रस्थ एटलस और गहराई की यात्रा" },
+      title: { en: "Orbit & Enter the 3D Volumetric Neural Cosmos", hi: "3D तंत्रिका ब्रह्मांड में भ्रमण और प्रवेश" },
       body: {
-        en: "Tap any numbered hotspot (01–09) on the anatomical Brain Codex, or scroll down layer-by-layer from outer Neurons & Psychology into Subconscious, Mann, Upanishads, Quantum & Pure Chetna.",
-        hi: "मस्तिष्क एटलस पर किसी भी बिंदु (01–09) को चुनें या नीचे स्क्रॉल करके बाह्य न्यूरॉन व मनोविज्ञान से अवचेतन, मन, उपनिषद, क्वांटम और शुद्ध चेतना की गहराई में उतरें।"
+        en: "Drag to orbit, pinch to zoom, and tap any luminous cosmic region—Intelligence, Memory & Emotions, Dreams, Perception, Language, Human Behaviour, Quantum Observer, or the Consciousness Core—to dive inside its knowledge chamber.",
+        hi: "उंगली से घुमाएँ, ज़ूम करें और किसी भी दिव्य क्षेत्र—चेतना केंद्र, बुद्धि, स्मृति व भावना, स्वप्न, बोध, भाषा या क्वांटम क्षेत्र—पर टैप करके उसके ज्ञान-कक्ष में प्रवेश करें।"
       }
     },
     {
