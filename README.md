@@ -3,8 +3,8 @@
 **MindVerse** is a bilingual (**English + हिन्दी / Sanskrit**) Android & Web knowledge atlas uniting **Obsidian Neural Editorial**, **Da Vinci Anatomical Codex**, and **Swiss Scientific Clarity** (with a one-tap **Dark Codex / Daylight Paper** reading mode).
 
 ## Direct Android APK Download
-- **Signed Release APK (`v2.1.0`)**: [Download `app-release.apk`](https://github.com/Umang-prog/mindverse-neural/releases/download/v2.1.0/app-release.apk)
-- **GitHub Release Page**: [MindVerse v2.1.0](https://github.com/Umang-prog/mindverse-neural/releases/tag/v2.1.0)
+- **Signed Release APK (`v2.2.0`)**: [Download `app-release.apk`](https://github.com/Umang-prog/mindverse-neural/releases/download/v2.2.0/app-release.apk)
+- **GitHub Release Page**: [MindVerse v2.2.0](https://github.com/Umang-prog/mindverse-neural/releases/tag/v2.2.0)
 
 ## Experience & 9 Chambers
 - **Interactive Sagittal Brain Codex**: Tap numbered anatomical hotspots (`01–09`) on the illustrated cross-section or scroll the **Depth Descent Journey** from Outer Cortex (`0–15 mm`) down to Pure *Chetna* (`Turīya`).

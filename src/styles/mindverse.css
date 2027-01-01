@@ -1198,8 +1198,160 @@ html, body {
   cursor: pointer;
 }
 
-/* Connections SVG & Lab Cards */
-.synapse-svg-wrap { border-radius: 16px; background: #05070c; border: 1px solid var(--border-hair); padding: 0.5rem; }
+/* Connections Constellation SVG, Live Canvas & Bridge Callout */
+.synapse-svg-wrap {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+  background: radial-gradient(circle at 50% 49%, #0a1428 0%, #05070c 74%);
+  border: 1px solid var(--border-hair);
+  padding: 0.45rem;
+}
+.synapse-svg {
+  display: block;
+  position: relative;
+  z-index: 1;
+}
+.synapse-fx-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 2;
+}
+.syn-orbit {
+  fill: none;
+  stroke: rgba(244, 196, 101, 0.16);
+  stroke-width: 0.9;
+  stroke-dasharray: 3 6;
+  transform-origin: 210px 205px;
+}
+.syn-orbit-mid {
+  stroke: rgba(56, 242, 255, 0.18);
+  stroke-dasharray: 8 5 2 5;
+}
+.syn-orbit-inner {
+  stroke: rgba(244, 196, 101, 0.28);
+  stroke-dasharray: 2 4;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .syn-orbit-outer { animation: syn-spin 46s linear infinite; }
+  .syn-orbit-mid { animation: syn-spin 32s linear infinite reverse; }
+  .syn-orbit-inner { animation: syn-spin 22s linear infinite; }
+}
+@keyframes syn-spin {
+  to { transform: rotate(360deg); }
+}
+
+.syn-edge-base {
+  fill: none;
+  stroke: rgba(56, 242, 255, 0.2);
+  stroke-width: 1.4;
+  transition: stroke 0.24s ease, stroke-width 0.24s ease, opacity 0.24s ease;
+}
+.syn-edge-flow {
+  fill: none;
+  stroke: rgba(244, 196, 101, 0.35);
+  stroke-width: 1.4;
+  stroke-dasharray: 4 12;
+  stroke-linecap: round;
+  opacity: 0.5;
+  transition: stroke 0.24s ease, opacity 0.24s ease;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .syn-edge-flow {
+    animation: syn-flow 2.8s linear infinite;
+    animation-delay: var(--edge-delay, 0s);
+  }
+}
+@keyframes syn-flow {
+  to { stroke-dashoffset: -48; }
+}
+.syn-edge-group.is-active .syn-edge-base {
+  stroke: rgba(56, 242, 255, 0.62);
+  stroke-width: 2.1;
+}
+.syn-edge-group.is-active .syn-edge-flow {
+  stroke: #f4c465;
+  stroke-width: 2;
+  opacity: 0.95;
+}
+.syn-edge-group.is-dim .syn-edge-base { opacity: 0.22; }
+.syn-edge-group.is-dim .syn-edge-flow { opacity: 0.12; }
+
+.syn-node {
+  cursor: pointer;
+  outline: none;
+  transition: transform 0.32s ease-out, opacity 0.24s ease;
+  transition-timing-function: linear(0, 0.22 10%, 1.12 36%, 0.96 68%, 1);
+}
+.syn-node:hover,
+.syn-node:focus-visible {
+  transform: scale(1.08);
+}
+.syn-node.is-selected {
+  transform: scale(1.13);
+}
+.syn-node.is-dim {
+  opacity: 0.52;
+}
+.syn-node-halo {
+  fill: none;
+  stroke: var(--node-color, #38f2ff);
+  stroke-width: 1.4;
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.syn-node.is-selected .syn-node-halo {
+  opacity: 0.65;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .syn-node.is-selected .syn-node-halo {
+    animation: syn-halo-breathe 2.6s ease-in-out infinite;
+  }
+}
+@keyframes syn-halo-breathe {
+  0%, 100% { transform: scale(0.95); opacity: 0.32; }
+  50% { transform: scale(1.14); opacity: 0.78; }
+}
+.syn-node:focus-visible .syn-node-core {
+  stroke: #ffffff;
+  stroke-width: 3;
+}
+
+.mv-shell.is-paused .syn-orbit-outer,
+.mv-shell.is-paused .syn-orbit-mid,
+.mv-shell.is-paused .syn-orbit-inner,
+.mv-shell.is-paused .syn-edge-flow,
+.mv-shell.is-paused .syn-node.is-selected .syn-node-halo {
+  animation-play-state: paused;
+}
+
+.synapse-callout {
+  margin-top: 0.72rem;
+}
+.syn-callout-desc {
+  font-size: 0.76rem;
+  color: var(--text-dim);
+  line-height: 1.38;
+  margin-top: 0.16rem;
+}
+
+.bridge-jump-btn {
+  transition: transform 0.28s ease-out, border-color 0.22s ease, background-color 0.22s ease;
+  transition-timing-function: linear(0, 0.22 10%, 1.12 36%, 0.96 68%, 1);
+}
+.bridge-jump-btn:hover,
+.bridge-jump-btn:active {
+  transform: translateY(-2px);
+}
+.bridge-jump-btn.is-connected-bridge {
+  border-color: rgba(56, 242, 255, 0.48);
+  background: linear-gradient(135deg, rgba(56, 242, 255, 0.09), rgba(244, 196, 101, 0.06));
+}
+
 .lab-card { padding: 0.95rem; border-radius: 16px; background: var(--bg-card); border: 1px solid var(--border-soft); display: flex; flex-direction: column; gap: 0.62rem; }
 .stroop-word { font-size: 2rem; font-weight: 900; text-align: center; padding: 0.8rem; border-radius: 12px; background: #05070c; color: #f3f6fc; letter-spacing: 0.08em; }
 .stroop-btns { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.48rem; }

@@ -1,4 +1,5 @@
-import { CHAMBERS } from "../data/chambers.js";
+import { CHAMBERS, getChamberById } from "../data/chambers.js";
+import { observeRevealCards } from "./cinematic-fx.js";
 
 export function escapeHtml(str) {
   return String(str).replace(/[&<>"']/g, (m) => ({
@@ -10,16 +11,42 @@ export function escapeHtml(str) {
   }[m]));
 }
 
+let breathTimer = null;
+let audioCtx = null;
+let connectionsRafId = 0;
+let connectionsResizeHandler = null;
+
+export function stopConnectionsFx() {
+  if (connectionsRafId) {
+    cancelAnimationFrame(connectionsRafId);
+    connectionsRafId = 0;
+  }
+  if (connectionsResizeHandler) {
+    window.removeEventListener("resize", connectionsResizeHandler);
+    connectionsResizeHandler = null;
+  }
+}
+
+export function stopLabTimers() {
+  stopConnectionsFx();
+  if (breathTimer) {
+    clearInterval(breathTimer);
+    breathTimer = null;
+  }
+}
+
 /**
- * Renders Tab 3: Interactive Synaptic Bridge Network linking all 9 Brain Chambers
+ * Renders Tab 3: Interactive Animated Synaptic Bridge Network linking all 9 Brain Chambers
  */
 export function renderConnectionsView(container, state, helpers) {
-  const { t, onOpenChamber } = helpers;
+  stopConnectionsFx();
+  const { t, onOpenChamber, isPaused = () => false } = helpers;
 
-  // Arrange 8 outer chambers around Chetna (center)
+  const VB_W = 420;
+  const VB_H = 415;
   const cx = 210;
   const cy = 205;
-  const r = 152;
+  const r = 150;
   const coords = {};
   const outer = CHAMBERS.filter((c) => c.id !== "chetna");
   outer.forEach((c, i) => {
@@ -31,7 +58,7 @@ export function renderConnectionsView(container, state, helpers) {
   });
   coords.chetna = { x: cx, y: cy };
 
-  const linesSvg = [];
+  const edges = [];
   const seenPairs = new Set();
   for (const ch of CHAMBERS) {
     const p1 = coords[ch.id];
@@ -41,22 +68,50 @@ export function renderConnectionsView(container, state, helpers) {
       seenPairs.add(key);
       const p2 = coords[conn.targetId];
       if (!p1 || !p2) continue;
-      linesSvg.push(
-        `<line x1="${p1.x.toFixed(1)}" y1="${p1.y.toFixed(1)}" x2="${p2.x.toFixed(1)}" y2="${p2.y.toFixed(1)}" stroke="rgba(56,242,255,0.28)" stroke-width="1.6" />`
-      );
+      const dx = p2.x - p1.x;
+      const dy = p2.y - p1.y;
+      const curveSign = edges.length % 2 === 0 ? 1 : -1;
+      const ctrlX = (p1.x + p2.x) * 0.5 - dy * 0.14 * curveSign;
+      const ctrlY = (p1.y + p2.y) * 0.5 + dx * 0.14 * curveSign;
+      edges.push({
+        a: ch.id,
+        b: conn.targetId,
+        p1,
+        p2,
+        ctrlX,
+        ctrlY,
+        phaseA: (edges.length * 0.19) % 1,
+        phaseB: (edges.length * 0.47 + 0.5) % 1,
+        speed: 0.2 + (edges.length % 4) * 0.055,
+        color: getChamberById(ch.id).themeColor
+      });
     }
   }
+
+  let focusedId = state.selectedHotspot || "chetna";
+
+  const edgesSvg = edges.map((e, idx) => {
+    const d = `M ${e.p1.x.toFixed(1)} ${e.p1.y.toFixed(1)} Q ${e.ctrlX.toFixed(1)} ${e.ctrlY.toFixed(1)} ${e.p2.x.toFixed(1)} ${e.p2.y.toFixed(1)}`;
+    return `
+      <g class="syn-edge-group" data-edge-a="${e.a}" data-edge-b="${e.b}">
+        <path class="syn-edge-base" d="${d}" />
+        <path class="syn-edge-flow" d="${d}" style="--edge-delay:-${(idx * 0.35).toFixed(2)}s;" />
+      </g>
+    `;
+  }).join("");
 
   const nodesSvg = CHAMBERS.map((ch) => {
     const p = coords[ch.id];
     const doneCount = ["school", "college", "master", "phd"].filter((d) =>
       state.mastered.has(`${ch.id}:${d}`)
     ).length;
+    const nodeRadius = ch.id === "chetna" ? 27 : 21;
     return `
-      <g class="syn-node" data-open-chamber="${ch.id}" style="cursor:pointer;">
-        <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${ch.id === "chetna" ? 28 : 22}" fill="rgba(8,16,34,0.94)" stroke="${ch.themeColor}" stroke-width="${doneCount > 0 ? 2.6 : 1.6}" />
-        <text x="${p.x.toFixed(1)}" y="${(p.y + 4).toFixed(1)}" text-anchor="middle" font-size="14" fill="#fff">${escapeHtml(ch.badgeIcon)}</text>
-        <text x="${p.x.toFixed(1)}" y="${(p.y + (ch.id === "chetna" ? 41 : 34)).toFixed(1)}" text-anchor="middle" font-size="9.5" font-weight="700" fill="#dbeafe">${escapeHtml(ch.shortPin.en)}</text>
+      <g class="syn-node" data-syn-node="${ch.id}" tabindex="0" role="button" aria-label="${escapeHtml(ch.title.en)}" style="transform-origin:${p.x.toFixed(1)}px ${p.y.toFixed(1)}px;--node-color:${ch.themeColor};">
+        <circle class="syn-node-halo" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${nodeRadius + 7}" />
+        <circle class="syn-node-core" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${nodeRadius}" fill="rgba(8,16,34,0.95)" stroke="${ch.themeColor}" stroke-width="${doneCount > 0 ? 2.6 : 1.7}" />
+        <text x="${p.x.toFixed(1)}" y="${(p.y + 4.5).toFixed(1)}" text-anchor="middle" font-size="${ch.id === "chetna" ? 16 : 13.5}" fill="#fff">${escapeHtml(ch.badgeIcon)}</text>
+        <text class="syn-node-label" x="${p.x.toFixed(1)}" y="${(p.y + (ch.id === "chetna" ? 41 : 33.5)).toFixed(1)}" text-anchor="middle" font-size="9.3" font-weight="700" fill="#dbeafe">${escapeHtml(ch.shortPin.en)}</text>
       </g>
     `;
   }).join("");
@@ -66,21 +121,46 @@ export function renderConnectionsView(container, state, helpers) {
       <div class="section-hdr">
         <h2 tabindex="-1">${state.lang === "hi" ? "अंतः-मस्तिष्क ज्ञान सेतु" : "Neural Connections · Everything Links to Chetna"}</h2>
         <p>${state.lang === "hi"
-          ? "हर विषय आपस में जुड़ा है—किसी भी बिंदु पर टैप करें और उसके भीतर प्रवेश करें।"
-          : "Every topic connects across brain layers: Neuroscience ↔ Psychology ↔ Subconscious ↔ Mann ↔ Upanishads ↔ Quantum ↔ Philosophy ↔ Chetna. Tap any node to dive inside."}</p>
+          ? "हर विषय आपस में जीवंत नाड़ियों से जुड़ा है—किसी भी बिंदु पर एक बार टैप कर सेतु देखें, या दोबारा टैप कर अंदर प्रवेश करें।"
+          : "Tap any node once to illuminate its live synaptic bridges, or tap again to enter that Chamber."}</p>
       </div>
 
       <div class="synapse-svg-wrap">
-        <svg viewBox="0 0 420 415" width="100%" aria-label="Synaptic Chamber Network Graph">
-          ${linesSvg.join("")}
+        <svg viewBox="0 0 ${VB_W} ${VB_H}" width="100%" class="synapse-svg" aria-label="Synaptic Chamber Network Graph">
+          <defs>
+            <radialGradient id="syn-core-glow" cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stop-color="rgba(56, 242, 255, 0.24)" />
+              <stop offset="55%" stop-color="rgba(244, 196, 101, 0.08)" />
+              <stop offset="100%" stop-color="rgba(5, 7, 12, 0)" />
+            </radialGradient>
+          </defs>
+          <circle cx="${cx}" cy="${cy}" r="185" fill="url(#syn-core-glow)" />
+          <g class="syn-orbit-group">
+            <circle class="syn-orbit syn-orbit-outer" cx="${cx}" cy="${cy}" r="176" />
+            <circle class="syn-orbit syn-orbit-mid" cx="${cx}" cy="${cy}" r="112" />
+            <circle class="syn-orbit syn-orbit-inner" cx="${cx}" cy="${cy}" r="54" />
+          </g>
+          ${edgesSvg}
           ${nodesSvg}
         </svg>
+        <canvas id="connections-pulse-canvas" class="synapse-fx-canvas" aria-hidden="true"></canvas>
+      </div>
+
+      <div class="stage-callout synapse-callout" id="synapse-callout" role="region" aria-live="polite">
+        <div class="callout-text">
+          <span class="callout-region" id="syn-callout-region"></span>
+          <strong class="callout-title" id="syn-callout-title"></strong>
+          <div class="syn-callout-desc" id="syn-callout-desc"></div>
+        </div>
+        <button type="button" class="callout-cta" id="syn-enter-btn">
+          <span>${state.lang === "hi" ? "प्रवेश करें →" : "Enter →"}</span>
+        </button>
       </div>
 
       <div class="zone-label">${state.lang === "hi" ? "प्रमुख अंतर-विषयक सेतु" : "Key Cross-Disciplinary Bridges"}</div>
       <div class="bridges-row">
         ${CHAMBERS.map((ch) => `
-          <button type="button" class="bridge-jump-btn" data-open-chamber="${ch.id}">
+          <button type="button" class="bridge-jump-btn reveal-item" data-bridge-id="${ch.id}" data-open-chamber="${ch.id}">
             <div style="font-size:0.74rem;color:${ch.themeColor};font-weight:700;">${escapeHtml(ch.badgeIcon)} ${escapeHtml(t(ch.shortPin))}</div>
             <div style="font-size:0.77rem;color:var(--text-dim);margin-top:0.2rem;">${escapeHtml(t(ch.connections[0].reason))}</div>
           </button>
@@ -89,24 +169,180 @@ export function renderConnectionsView(container, state, helpers) {
     </div>
   `;
 
+  function getNeighbors(id) {
+    const set = new Set([id]);
+    edges.forEach((e) => {
+      if (e.a === id) set.add(e.b);
+      if (e.b === id) set.add(e.a);
+    });
+    return set;
+  }
+
+  function updateFocusVisuals(animateCallout = false) {
+    const neighbors = getNeighbors(focusedId);
+    const ch = getChamberById(focusedId);
+
+    container.querySelectorAll(".syn-edge-group").forEach((g) => {
+      const active = g.dataset.edgeA === focusedId || g.dataset.edgeB === focusedId;
+      g.classList.toggle("is-active", active);
+      g.classList.toggle("is-dim", !active);
+    });
+
+    container.querySelectorAll(".syn-node").forEach((node) => {
+      const nid = node.dataset.synNode;
+      node.classList.toggle("is-selected", nid === focusedId);
+      node.classList.toggle("is-neighbor", nid !== focusedId && neighbors.has(nid));
+      node.classList.toggle("is-dim", !neighbors.has(nid));
+    });
+
+    container.querySelectorAll("[data-bridge-id]").forEach((card) => {
+      const bid = card.dataset.bridgeId;
+      card.classList.toggle("is-connected-bridge", neighbors.has(bid));
+    });
+
+    const regionEl = document.getElementById("syn-callout-region");
+    const titleEl = document.getElementById("syn-callout-title");
+    const descEl = document.getElementById("syn-callout-desc");
+    if (regionEl) regionEl.textContent = `${String(ch.order).padStart(2, "0")} · ${t(ch.regionName)} · ${neighbors.size - 1} ${state.lang === "hi" ? "सेतु" : "BRIDGES"}`;
+    if (titleEl) titleEl.textContent = t(ch.title);
+    if (descEl) descEl.textContent = t(ch.connections[0].reason);
+
+    if (animateCallout && !isPaused()) {
+      const callout = document.getElementById("synapse-callout");
+      callout?.animate?.(
+        [{ transform: "translateY(4px)", opacity: 0.72 }, { transform: "translateY(0)", opacity: 1 }],
+        { duration: 240, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+      );
+    }
+  }
+
+  updateFocusVisuals(false);
+
+  container.querySelectorAll("[data-syn-node]").forEach((node) => {
+    const activate = () => {
+      const id = node.dataset.synNode;
+      if (focusedId === id) {
+        onOpenChamber(id);
+      } else {
+        focusedId = id;
+        updateFocusVisuals(true);
+      }
+    };
+    node.addEventListener("click", activate);
+    node.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        activate();
+      }
+    });
+  });
+
+  document.getElementById("syn-enter-btn")?.addEventListener("click", () => {
+    onOpenChamber(focusedId);
+  });
+
   container.querySelectorAll("[data-open-chamber]").forEach((el) => {
     el.addEventListener("click", () => onOpenChamber(el.dataset.openChamber));
   });
+
+  observeRevealCards(container);
+
+  // Live Canvas Synaptic Photon Packets + Chetna Pulse Waves
+  const canvas = document.getElementById("connections-pulse-canvas");
+  if (canvas) {
+    const resizeCanvas = () => {
+      const wrap = canvas.parentElement;
+      if (!wrap) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = wrap.clientWidth || 340;
+      const h = wrap.clientHeight || 336;
+      canvas.width = Math.floor(w * dpr);
+      canvas.height = Math.floor(h * dpr);
+    };
+    resizeCanvas();
+    requestAnimationFrame(resizeCanvas);
+    connectionsResizeHandler = resizeCanvas;
+    window.addEventListener("resize", resizeCanvas);
+
+    const quadPt = (p1, cx0, cy0, p2, s) => {
+      const inv = 1 - s;
+      return {
+        x: inv * inv * p1.x + 2 * inv * s * cx0 + s * s * p2.x,
+        y: inv * inv * p1.y + 2 * inv * s * cy0 + s * s * p2.y
+      };
+    };
+
+    let lastTs = performance.now();
+    let wasCleared = false;
+    const drawFrame = (now) => {
+      if (!document.body.contains(canvas)) {
+        stopConnectionsFx();
+        return;
+      }
+      connectionsRafId = requestAnimationFrame(drawFrame);
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+
+      const ctx = canvas.getContext("2d");
+      if (!ctx || canvas.width === 0 || canvas.height === 0) return;
+
+      if (isPaused()) {
+        if (!wasCleared) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          wasCleared = true;
+        }
+        return;
+      }
+      wasCleared = false;
+
+      const w = canvas.width;
+      const h = canvas.height;
+      const sx = w / VB_W;
+      const sy = h / VB_H;
+      const scale = Math.min(sx, sy);
+      ctx.clearRect(0, 0, w, h);
+
+      // Gentle core radial wave from focused node (slow, calm < 0.5 Hz)
+      const fPt = coords[focusedId] || coords.chetna;
+      const ringPhase = (now * 0.00055) % 1;
+      const ringR = (24 + ringPhase * 34) * scale;
+      ctx.strokeStyle = `rgba(56, 242, 255, ${(1 - ringPhase) * 0.42})`;
+      ctx.lineWidth = 1.3 * scale;
+      ctx.beginPath();
+      ctx.arc(fPt.x * sx, fPt.y * sy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Traveling photon packets along curved quadratic bridges
+      for (const e of edges) {
+        const isActive = e.a === focusedId || e.b === focusedId;
+        const speedMul = isActive ? 1.45 : 0.72;
+        e.phaseA = (e.phaseA + dt * e.speed * speedMul) % 1;
+        e.phaseB = (e.phaseB - dt * e.speed * speedMul * 0.8 + 1) % 1;
+
+        const pts = isActive ? [e.phaseA, e.phaseB] : [e.phaseA];
+        for (let i = 0; i < pts.length; i++) {
+          const p = quadPt(e.p1, e.ctrlX, e.ctrlY, e.p2, pts[i]);
+          const px = p.x * sx;
+          const py = p.y * sy;
+          const radius = (isActive ? 7.5 : 4.6) * scale;
+          const g = ctx.createRadialGradient(px, py, 0, px, py, radius);
+          g.addColorStop(0, isActive ? "rgba(255,255,255,0.96)" : "rgba(244,196,101,0.7)");
+          g.addColorStop(0.4, isActive ? "rgba(56,242,255,0.78)" : "rgba(56,242,255,0.34)");
+          g.addColorStop(1, "rgba(0,0,0,0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(px, py, radius, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    };
+    connectionsRafId = requestAnimationFrame(drawFrame);
+  }
 }
 
 /**
  * Renders Tab 4: Mind Lab (Stroop Cognitive Conflict + Breath/Vagal Pacer + Progress Telemetry)
  */
-let breathTimer = null;
-let audioCtx = null;
-
-export function stopLabTimers() {
-  if (breathTimer) {
-    clearInterval(breathTimer);
-    breathTimer = null;
-  }
-}
-
 export function renderMindLabView(container, state, helpers) {
   stopLabTimers();
   const { onOpenChamber } = helpers;

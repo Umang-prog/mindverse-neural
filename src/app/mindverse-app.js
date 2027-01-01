@@ -621,7 +621,11 @@ export function initMindVerseApp() {
     renderHeaderAndHud();
     if (state.tab === "atlas") renderAtlasView();
     if (state.tab === "bridges") {
-      renderConnectionsView(document.getElementById("view-bridges"), state, { t, onOpenChamber: (id) => openChamber(id) });
+      renderConnectionsView(document.getElementById("view-bridges"), state, {
+        t,
+        isPaused: () => state.motionPaused || !chamberOverlay.classList.contains("hidden") || state.tab !== "bridges",
+        onOpenChamber: (id) => openChamber(id)
+      });
     }
     if (state.activeChamberId) renderChamberWorkspace();
   });
